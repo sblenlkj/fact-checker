@@ -6,6 +6,9 @@ dist/
 wheels/
 *.egg-info
 
+.langgraph_api
+.DS_Store
+
 # Virtual environments
 .venv
 
