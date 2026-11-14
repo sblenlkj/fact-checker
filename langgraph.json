@@ -1,0 +1,12 @@
+{
+  "dependencies": [
+    "."
+  ],
+  "graphs": {
+    "only_agent": "./src/fact_checker/entrypoints/langgraph_dev.py:only_agent",
+    "only_agent_unavailable": "./src/fact_checker/entrypoints/langgraph_dev.py:only_agent_unavailable",
+    "graph": "./src/fact_checker/entrypoints/langgraph_dev.py:graph",
+    "graph_unavailable": "./src/fact_checker/entrypoints/langgraph_dev.py:graph_unavailable"
+  },
+  "env": ".env.langsmith"
+}
