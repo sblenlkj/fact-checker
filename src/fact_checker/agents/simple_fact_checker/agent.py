@@ -80,7 +80,7 @@ class StandaloneFinalizationMiddleware(AgentMiddleware[BudgetState, None]):
         return request.override(
             system_message=SystemMessage(content=STANDALONE_FINALIZATION_PROMPT),
             tools=[],
-            tool_choice="none",
+            # tool_choice="none",
         )
 
     def wrap_model_call(

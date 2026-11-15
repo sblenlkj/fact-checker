@@ -6,6 +6,8 @@ inputs contain only serializable agent state; no runtime service injection.
 
 from langchain_core.language_models import BaseChatModel
 
+from fact_checker.adapters.outbound.llm.gigachat import create_gigachat_chat_model
+from fact_checker.adapters.outbound.llm.ollama import create_ollama_chat_model
 from fact_checker.adapters.outbound.observability.langfuse import (
     configure_langfuse_tracing,
 )
@@ -15,8 +17,23 @@ from fact_checker.agents.simple_fact_checker.agent import (
 )
 from fact_checker.capabilities.bootstrap import create_app
 from fact_checker.agents.simple_fact_checker.graph import create_fact_checker_graph
-from fact_checker.core.config import LangfuseSettings, get_settings, Settings
-from fact_checker.entrypoints.simple_fact_checker import create_model
+from fact_checker.core.config import (
+    GigaChatSettings,
+    LangfuseSettings,
+    OllamaSettings,
+    Settings,
+    get_settings,
+)
+
+
+def _create_model(settings: Settings) -> BaseChatModel:
+    """Create the configured LLM using the existing provider adapters."""
+    llm_settings = settings.llm_settings
+    if isinstance(llm_settings, GigaChatSettings):
+        return create_gigachat_chat_model(llm_settings)
+    if isinstance(llm_settings, OllamaSettings):
+        return create_ollama_chat_model(llm_settings)
+    raise TypeError(f"Unsupported LLM settings: {type(llm_settings).__name__}")
 
 
 def _create_dev_graph(
@@ -62,7 +79,7 @@ def _create_dev_graph(
 
 
 _settings = get_settings()
-_model = create_model(_settings)
+_model = _create_model(_settings)
 
 only_agent = _create_dev_graph(
     _model,

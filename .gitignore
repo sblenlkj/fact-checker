@@ -17,5 +17,5 @@ wheels/
 !.env.example
 !.env.langsmith.example
 
-smoke_tests*
-tests*
+# smoke_tests*
+# tests*
