@@ -1,12 +1,10 @@
 {
-  "dependencies": [
-    "."
-  ],
+  "dependencies": ["."],
   "graphs": {
-    "only_agent": "./src/fact_checker/entrypoints/langgraph_dev.py:only_agent",
-    "only_agent_unavailable": "./src/fact_checker/entrypoints/langgraph_dev.py:only_agent_unavailable",
+    "main_graph": "./src/fact_checker/entrypoints/langgraph_dev.py:main_graph",
     "graph": "./src/fact_checker/entrypoints/langgraph_dev.py:graph",
-    "graph_unavailable": "./src/fact_checker/entrypoints/langgraph_dev.py:graph_unavailable"
+    "graph_unavailable": "./src/fact_checker/entrypoints/langgraph_dev.py:graph_unavailable",
+    "graph_prompt_injected": "./src/fact_checker/entrypoints/langgraph_dev.py:graph_prompt_injected"
   },
   "env": ".env.langsmith"
 }

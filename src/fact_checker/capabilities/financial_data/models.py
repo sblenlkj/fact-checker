@@ -7,6 +7,7 @@ from typing import Literal, Mapping
 from pydantic import BaseModel
 
 from .exceptions import InvalidFinancialPeriod
+from fact_checker.capabilities.companies_catalog import CompanyId, DEFAULT_COMPANY_ID
 
 FinancialMetric = Literal["revenue", "expenses"]
 
@@ -41,6 +42,7 @@ class MonthlyData:
 
 
 class FinancialData(BaseModel):
+    company_id: CompanyId = DEFAULT_COMPANY_ID
     metric: FinancialMetric
     period: Period
     value: Decimal

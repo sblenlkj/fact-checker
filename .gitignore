@@ -20,3 +20,5 @@ wheels/
 # smoke_tests*
 # tests*
 AGENTS.md
+tunnel.md
+*archive*

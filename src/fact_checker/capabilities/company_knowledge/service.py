@@ -1,21 +1,26 @@
-"""Read static internal documentation for a fictional flower retailer."""
+"""Read company facts from a company-indexed dataset."""
 
 from collections.abc import Mapping
-from .exceptions import UnknownCompanyTopic
+
+from fact_checker.capabilities.companies_catalog import CompanyId, DEFAULT_COMPANY_ID
+from .exceptions import UnknownCompany, UnknownCompanyTopic
 from .models import CompanyInfo, CompanyTopic
 
 
 class CompanyKnowledgeService:
-    """Read a bounded document fragment by an explicit topic."""
+    """Return a bounded fact fragment for a selected company and topic."""
 
-    def __init__(self, data: Mapping[CompanyTopic, str]) -> None:
-        self._data = data
+    def __init__(
+        self, companies: Mapping[CompanyId, Mapping[CompanyTopic, str]]
+    ) -> None:
+        self._companies = companies
 
-    def get_info(self, topic: CompanyTopic) -> CompanyInfo:
-        if topic not in self._data:
+    def get_info(
+        self, topic: CompanyTopic, *, company_id: CompanyId = DEFAULT_COMPANY_ID
+    ) -> CompanyInfo:
+        company = self._companies.get(company_id)
+        if company is None:
+            raise UnknownCompany(f"Неизвестная компания: {company_id!r}")
+        if topic not in company:
             raise UnknownCompanyTopic(f"Неизвестная тема сведений: {topic!r}")
-
-        return CompanyInfo(
-            topic=topic,
-            content=self._data[topic],
-        )
+        return CompanyInfo(company_id=company_id, topic=topic, content=company[topic])

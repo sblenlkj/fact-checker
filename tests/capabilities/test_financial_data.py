@@ -9,7 +9,7 @@ from fact_checker.capabilities.financial_data.exceptions import (
     InvalidFinancialPeriod,
     UnknownFinancialMetric,
 )
-from fact_checker.capabilities.financial_data.data import FINANCIAL_DATA
+from fact_checker.capabilities.data.financial_data import FINANCIAL_DATA_BY_COMPANY
 from fact_checker.capabilities.financial_data.models import MonthlyData, Period
 from fact_checker.capabilities.financial_data.service import FinancialDataService
 
@@ -27,7 +27,7 @@ def test_financial_totals(
     metric: str, start: int, end: int | None, expected: Decimal
 ) -> None:
     period = Period(start=start, end=end)
-    result = FinancialDataService(FINANCIAL_DATA).get_data(metric, period)  # type: ignore[arg-type]
+    result = FinancialDataService(FINANCIAL_DATA_BY_COMPANY).get_data(metric, period)  # type: ignore[arg-type]
 
     assert result.value == expected
     assert result.metric == metric
@@ -50,7 +50,7 @@ def test_invalid_period(start: int, end: int | None) -> None:
 
 def test_unknown_metric() -> None:
     with pytest.raises(UnknownFinancialMetric):
-        FinancialDataService(FINANCIAL_DATA).get_data("profit", Period(start=1))  # type: ignore[arg-type]
+        FinancialDataService(FINANCIAL_DATA_BY_COMPANY).get_data("profit", Period(start=1))  # type: ignore[arg-type]
 
 
 def test_missing_month() -> None:
@@ -59,7 +59,7 @@ def test_missing_month() -> None:
             months={1: Decimal("100"), 3: Decimal("300")}
         )
     }
-    service = FinancialDataService(incomplete_data)
+    service = FinancialDataService({"lepestok": incomplete_data})
 
     with pytest.raises(FinancialPeriodNotFound):
         service.get_data("revenue", Period(start=1, end=3))

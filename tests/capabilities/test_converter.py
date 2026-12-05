@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from fact_checker.capabilities.converter.data import RUB_PER_USD
+from fact_checker.capabilities.data.converter import RUB_PER_USD
 from fact_checker.capabilities.converter.exceptions import (
     InvalidCurrencyAmount,
     UnsupportedCurrency,

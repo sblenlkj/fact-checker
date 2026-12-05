@@ -6,10 +6,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXPECTED_EXPORTS = {
-    "only_agent",
-    "only_agent_unavailable",
+    "main_graph",
     "graph",
     "graph_unavailable",
+    "graph_prompt_injected",
 }
 
 

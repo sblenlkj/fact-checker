@@ -8,13 +8,13 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from fact_checker.agents.simple_fact_checker.agent import ArchitectureType, create_simple_fact_checker
+from fact_checker.agents.simple_fact_checker.agent.agent import create_simple_fact_checker
 
 from fact_checker.capabilities.bootstrap import App, create_app
-from fact_checker.agents.simple_fact_checker.tools import create_tools
+from fact_checker.agents.simple_fact_checker.agent.tools import create_tools
 from fact_checker.capabilities.financial_data.models import Period
 from fact_checker.capabilities.company_knowledge.exceptions import CompanyKnowledgeUnavailable
-from fact_checker.agents.simple_fact_checker.graph import create_fact_checker_graph, route_after_agent
+from fact_checker.agents.simple_fact_checker.graph.graph import create_fact_checker_graph, route_after_agent
 
 
 def test_create_app_wires_capabilities() -> None:
@@ -31,12 +31,11 @@ def test_create_app_wires_capabilities() -> None:
     )
 
 
-def test_llm_sees_four_tools_including_think() -> None:
+def test_fact_checker_exposes_only_data_tools() -> None:
     assert {tool.name for tool in create_tools(create_app())} == {
         "get_company_info",
         "get_financial_data",
         "convert_currency",
-        "think",
     }
     for tool in create_tools(create_app()):
         assert "runtime" not in tool.args
@@ -209,101 +208,27 @@ def test_graph_limit_routes_to_traceable_finalize_node() -> None:
     agent_update = next(update["agent"] for update in events if "agent" in update)
     tool_results = [msg for msg in agent_update["messages"] if isinstance(msg, ToolMessage)]
     assert len(tool_results) == 7  # seventh requested tool must finish before finalization
-    assert any("finalize" in update for update in events)
-    final = next(update["finalize"] for update in events if "finalize" in update)
+    assert any("finalize_on_budget" in update for update in events)
+    final = next(update["finalize_on_budget"] for update in events if "finalize_on_budget" in update)
     assert final["finalized_after_limit"] is True
     assert final["messages"][-1].content.startswith("Проверка неполная")
     assert model.replies == []
 
 
 def test_router_uses_structured_flag_not_message_text() -> None:
-    assert route_after_agent({"messages": [], "budget_exhausted": True}) == "finalize"
+    assert route_after_agent({"messages": [], "budget_exhausted": True}) == "finalize_on_budget"
     assert route_after_agent({
         "messages": [AIMessage(content="Model call limits exceeded")],
         "budget_exhausted": False,
     }) == "__end__"
 
 
-def test_standalone_agent_finishes_normally_without_reserved_call() -> None:
-    model = StubToolCallingModel(replies=[AIMessage(content="SUPPORTED")])
-    agent = create_simple_fact_checker(
-        model, create_app(), architecture_type=ArchitectureType.ONLY_AGENT
-    )
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": "Проверь факт"}]},
-        config={"recursion_limit": 80},
-    )
-    assert result["messages"][-1].content == "SUPPORTED"
-    assert result.get("finalized_after_limit", False) is False
-    assert model.replies == []
-
-
-def test_standalone_agent_uses_eighth_call_for_finalization() -> None:
-    responses = [
-        AIMessage(
-            content="",
-            tool_calls=[{
-                "id": f"standalone_{index}",
-                "name": "get_company_info",
-                "args": {"topic": "overview"},
-            }],
-        )
-        for index in range(7)
-    ]
-    responses.append(AIMessage(content="Проверка не завершена: лимит достигнут."))
-    model = StubToolCallingModel(replies=responses)
-    agent = create_simple_fact_checker(
-        model, create_app(), architecture_type=ArchitectureType.ONLY_AGENT
-    )
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": "Проверь всё"}]},
-        config={"recursion_limit": 80},
-    )
-    assert result["model_call_count"] == 8
-    assert result["budget_exhausted"] is True
-    assert result["finalized_after_limit"] is True
-    assert result["messages"][-1].content.startswith("Проверка не завершена")
-    assert model.replies == []
-
-
-@pytest.mark.parametrize("architecture_type", [ArchitectureType.ONLY_AGENT, ArchitectureType.GRAPH])
-def test_factory_supports_named_architectures(architecture_type: ArchitectureType) -> None:
-    model = StubToolCallingModel(replies=[AIMessage(content="SUPPORTED")])
-    agent = create_simple_fact_checker(
-        model, create_app(), architecture_type=architecture_type
-    )
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": "Проверь факт"}]},
-        config={"recursion_limit": 80},
-    )
-    assert result["messages"][-1].content == "SUPPORTED"
-
-
-def test_factory_rejects_unknown_architecture() -> None:
-    model = StubToolCallingModel(replies=[])
-    with pytest.raises(ValueError, match="architecture_type"):
-        create_simple_fact_checker(
-            model, create_app(), architecture_type="unknown"  # type: ignore[arg-type]
-        )
-
-
-def test_architecture_type_has_unique_values() -> None:
-    assert {architecture.value for architecture in ArchitectureType} == {
-        "only_agent",
-        "graph",
-    }
-    with pytest.raises(ValueError):
-        ArchitectureType("create_agent")
-
-
 def test_system_prompt_is_assembled_from_reusable_sections() -> None:
-    from fact_checker.agents.simple_fact_checker.prompts import (
+    from fact_checker.agents.simple_fact_checker.agent.prompts import (
         TOOL_GUIDELINES,
         SYSTEM_IDENTITY,
         SYSTEM_PROMPT,
         VERIFICATION_RULES,
-        GRAPH_FINALIZATION_PROMPT,
-        STANDALONE_FINALIZATION_PROMPT,
         VERIFICATION_EXAMPLES,
     )
 
@@ -311,11 +236,20 @@ def test_system_prompt_is_assembled_from_reusable_sections() -> None:
         (SYSTEM_IDENTITY, TOOL_GUIDELINES, VERIFICATION_RULES, VERIFICATION_EXAMPLES)
     )
     assert "Лепесток" not in SYSTEM_PROMPT
-    assert "Инструменты недоступны" in STANDALONE_FINALIZATION_PROMPT
-    assert "проверка не завершена" in GRAPH_FINALIZATION_PROMPT
     assert "продолжи проверять остальные утверждения" in VERIFICATION_RULES
     assert "общий итог" in VERIFICATION_RULES
     assert "INSUFFICIENT_EVIDENCE" in VERIFICATION_RULES
+
+    from fact_checker.agents.simple_fact_checker.graph.prompts import (
+        GRAPH_FINALIZATION_PROMPT,
+        STRUCTURED_VERDICT_PROMPT,
+    )
+    from fact_checker.agents.simple_fact_checker.graph.constants import (
+        DEFAULT_RECURSION_LIMIT,
+    )
+    assert "проверка не завершена" in GRAPH_FINALIZATION_PROMPT
+    assert "evidence_ids" in STRUCTURED_VERDICT_PROMPT
+    assert DEFAULT_RECURSION_LIMIT == 80
 
 
 def test_tools_use_gigachat_compatible_simple_schemas() -> None:
@@ -348,9 +282,10 @@ def test_tool_closures_use_their_own_services() -> None:
 
     base = create_app()
     custom = App(
-        company_knowledge=CompanyKnowledgeService({"leadership": "Другой директор"}),
+        company_knowledge=CompanyKnowledgeService({"lepestok": {"leadership": "Другой директор"}}),
         financial_data=base.financial_data,
         converter=CurrencyConverterService(Decimal("100")),
+        companies=base.companies,
     )
     company = next(t for t in create_tools(custom) if t.name == "get_company_info")
     converter = next(t for t in create_tools(custom) if t.name == "convert_currency")
@@ -363,7 +298,7 @@ def test_tool_closures_use_their_own_services() -> None:
     ).func(topic="leadership")
 
 
-def test_standalone_agent_async_invocation_without_network() -> None:
+def test_graph_async_invocation_without_network() -> None:
     """LangGraph Dev uses ainvoke/astream, not the sync invoke test path."""
     import asyncio
 
@@ -377,9 +312,7 @@ def test_standalone_agent_async_invocation_without_network() -> None:
             AIMessage(content="SUPPORTED"),
         ]
     )
-    agent = create_simple_fact_checker(
-        model, create_app(), architecture_type=ArchitectureType.ONLY_AGENT
-    )
+    agent = create_fact_checker_graph(model, create_app())
 
     result = asyncio.run(
         agent.ainvoke(
@@ -392,54 +325,11 @@ def test_standalone_agent_async_invocation_without_network() -> None:
     assert result["messages"][-1].content == "SUPPORTED"
 
 
-def test_standalone_agent_async_budget_finalization() -> None:
-    import asyncio
+def test_shared_think_is_not_a_fact_checker_tool() -> None:
+    from fact_checker.agents.tools import think
 
-    replies = [
-        AIMessage(content="", tool_calls=[{
-            "id": f"async_limit_{i}",
-            "name": "get_company_info",
-            "args": {"topic": "overview"},
-        }])
-        for i in range(7)
-    ]
-    replies.append(AIMessage(content="Проверка не завершена."))
-    agent = create_simple_fact_checker(
-        StubToolCallingModel(replies=replies),
-        create_app(),
-        architecture_type=ArchitectureType.ONLY_AGENT,
-    )
-
-    result = asyncio.run(
-        agent.ainvoke(
-            {"messages": [{"role": "user", "content": "Проверь всё"}]},
-            config={"recursion_limit": 80},
-        )
-    )
-    assert result["model_call_count"] == 8
-    assert result["finalized_after_limit"] is True
-    assert result["messages"][-1].content == "Проверка не завершена."
-
-
-def test_think_tool_records_plan_in_tool_message() -> None:
-    model = StubToolCallingModel(
-        replies=[
-            AIMessage(content="", tool_calls=[{
-                "id": "plan_1",
-                "name": "think",
-                "args": {"plan": "1. Проверить директора. 2. Проверить выручку."},
-            }]),
-            AIMessage(content="INSUFFICIENT_EVIDENCE"),
-        ]
-    )
-    result = create_simple_fact_checker(model, create_app()).invoke(
-        {"messages": [{"role": "user", "content": "Проверь два факта"}]}
-    )
-    observations = [
-        m for m in result["messages"] if isinstance(m, ToolMessage)
-    ]
-    assert len(observations) == 1
-    assert "Проверить директора" in observations[0].content
+    assert "think" not in {item.name for item in create_tools(create_app())}
+    assert think.invoke({"note": "Краткий план"}) == "Краткий план"
 
 
 def test_financial_tool_uses_march_as_month_three() -> None:

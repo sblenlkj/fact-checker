@@ -6,6 +6,10 @@ from fact_checker.capabilities.base_exceptions import (
 )
 
 
+class UnknownFinancialCompany(InvalidCapabilityArgument):
+    """Unknown company ID in the shared financial dataset."""
+
+
 class InvalidFinancialPeriod(InvalidCapabilityArgument):
     """The month range is invalid."""
 

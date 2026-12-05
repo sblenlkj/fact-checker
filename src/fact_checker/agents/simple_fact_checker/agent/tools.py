@@ -1,6 +1,6 @@
-"""LLM-facing tools: validated argument schemas and service closures.
+"""LLM-facing tools resolve company scope from LangGraph runtime context.
 
-Descriptions here are the model's source of truth for tool selection and usage.
+Services are shared across invocations. The LLM cannot specify a company ID.
 """
 
 from decimal import Decimal
@@ -9,6 +9,10 @@ from typing import Annotated
 from langchain.tools import tool
 from langchain_core.tools import BaseTool
 from pydantic import Field
+from langgraph.runtime import get_runtime
+
+from fact_checker.capabilities.companies_catalog import CompanyId, DEFAULT_COMPANY_ID
+from .context import CompanyContext
 
 from fact_checker.capabilities.bootstrap import App
 from fact_checker.capabilities.company_knowledge.models import CompanyTopic
@@ -16,8 +20,25 @@ from fact_checker.capabilities.converter.models import Currency
 from fact_checker.capabilities.financial_data.models import FinancialMetric, Period
 
 
+def _company_id_from_runtime() -> CompanyId:
+    """Read the current invocation scope, retaining the HW1 direct-call default.
+
+    get_runtime() uses the LangGraph execution context and is not an LLM tool
+    argument. The fallback exists only for direct legacy calls without a graph.
+    """
+    try:
+        context = get_runtime(CompanyContext).context
+    except RuntimeError:
+        return DEFAULT_COMPANY_ID
+    if context is None:
+        return DEFAULT_COMPANY_ID
+    if isinstance(context, dict):
+        return context.get("company_id", DEFAULT_COMPANY_ID)
+    return context.company_id
+
+
 def create_tools(app: App) -> list[BaseTool]:
-    """Bind capabilities at construction time; no model-supplied service context."""
+    """Bind shared services; resolve the company separately on each tool call."""
 
     @tool
     def get_company_info(
@@ -25,18 +46,20 @@ def create_tools(app: App) -> list[BaseTool]:
             CompanyTopic,
             Field(description=(
                 "Which company facts to retrieve: overview = company name, "
-                "founding year, location, employee and shop counts; "
-                "leadership = director; products = products and delivery/services."
+                "founding year, location, staff and company sites; "
+                "leadership = director; products = products and services."
             )),
         ],
     ) -> str:
         """Retrieve verified facts about the company.
 
         Use this tool to check company identity, founding date, location,
-        employees, shops, leadership, assortment or delivery. Never infer
+        employees, facilities, leadership, products or services. Never infer
         company-specific facts from the system prompt.
         """
-        return app.company_knowledge.get_info(topic).model_dump_json()
+        return app.company_knowledge.get_info(
+            topic, company_id=_company_id_from_runtime()
+        ).model_dump_json()
 
     @tool
     def get_financial_data(
@@ -68,7 +91,9 @@ def create_tools(app: App) -> list[BaseTool]:
         March is start_month=3 and end_month=3; January–March is 1 to 3.
         """
         period = Period(start=start_month, end=end_month)
-        return app.financial_data.get_data(metric, period).model_dump_json()
+        return app.financial_data.get_data(
+            metric, period, company_id=_company_id_from_runtime()
+        ).model_dump_json()
 
     @tool
     def convert_currency(
@@ -99,17 +124,4 @@ def create_tools(app: App) -> list[BaseTool]:
             Decimal(str(amount)), from_currency, to_currency
         ).model_dump_json()
 
-    @tool
-    def think(
-        plan: Annotated[
-            str, Field(description="Short numbered verification plan.")
-        ],
-    ) -> str:
-        """Record a short verification plan for multi-claim questions.
-
-        Optional: call before checking several independent claims; then
-        use the data tools to gather evidence. This tool does not verify facts.
-        """
-        return plan
-
-    return [get_company_info, get_financial_data, convert_currency, think]
+    return [get_company_info, get_financial_data, convert_currency]

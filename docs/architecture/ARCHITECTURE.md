@@ -36,19 +36,19 @@
 - `outbound/` — конкретные LLM-провайдеры, tracing/observability, DB-клиенты, внешние API, когда они появятся;
 - `inbound/` — возможные будущие MCP / HTTP / другие способы доступа к capabilities.
 
-**На текущем этапе inbound adapters нет.** Tool-обёртки одного агента пока находятся в `agents/simple_fact_checker/tools.py`. Это осознанное упрощение, а не запрет на будущий перенос. Если у capability появится настоящий порт (например, `FinancialDataRepository`), SQLite/HTTP реализация будет находиться в adapter или в выделенном инфраструктурном модуле; выбор места внутри `adapters/outbound` уточняется при реализации.
+**На текущем этапе inbound adapters нет.** Tool-обёртки Company Worker находятся в `agents/simple_fact_checker/agent/tools.py`. Это осознанное упрощение, а не запрет на будущий перенос. Если у capability появится настоящий порт (например, `FinancialDataRepository`), SQLite/HTTP реализация будет находиться в adapter или в выделенном инфраструктурном модуле; выбор места внутри `adapters/outbound` уточняется при реализации.
 
 ### `agents/`
 
-Конкретные агентные приложения и их orchestration:
-- `agent.py` — внутренний `create_agent`, инструменты и middleware контроля бюджета;
-- `graph.py` — внешний `StateGraph` с conditional routing и отдельным LLM-узлом финализации;
-- `tools.py` — фабрика `create_tools(app)` создаёт LLM-visible инструменты с примитивными аргументами и замыканиями на сервисы; ожидаемые ошибки обрабатывает `ToolErrorMiddleware` в агенте;
-Сервисы создаются в `capabilities/bootstrap.py` (`App` / `create_app()`), а `agents/` получает готовый контейнер при сборке.
+Локальный стиль разработки LangChain/LangGraph описан отдельно в [`langchain_rules/AGENT_STRUCTURE.md`](langchain_rules/AGENT_STRUCTURE.md). Вкратце:
 
-Агент может зависеть от LangChain/LangGraph. Capability — нет. По мере роста можно добавить другие агенты рядом с `simple_fact_checker/`, не меняя организацию сервисов.
+- `planner/` и `presentation_finalizer/` — самостоятельные `create_agent(..., response_format=ToolStrategy(...))` без внешней обвязки.
+- `simple_fact_checker/agent/` — внутренний tool-calling агент, его tools, prompts, context и middleware.
+- `simple_fact_checker/graph/` — внешний StateGraph Worker, выходные contracts, evidence service, финализация.
+- `main_graph/` — главный StateGraph с HITL, fan-out и детерминированным `aggregator.py`. Aggregator не является агентом.
+- `agents/tools.py` — действительно общий `think`, используемый Planner и Presentation Finalizer.
 
-**Сервисы не равны agent state.** В текущем варианте объекты сервисов захватываются замыканиями инструментов при сборке агента; сообщения, шаги и checkpoint-данные относятся к agent state. Для будущих динамических request-scoped зависимостей можно вновь исследовать LangChain runtime context.
+Сервисы создаются в `capabilities/bootstrap.py` (`App` / `create_app()`). Контекст конкретной компании передаётся Company Worker через runtime context, а не через LLM-visible tool argument.
 
 ### `core/`
 
@@ -58,51 +58,33 @@
 
 Composition root: прочитать настройки, создать зависимости и outbound adapters, собрать `App`, LLM и внешний граф. CLI сейчас отсутствует; entrypoint не выполняет orchestration или проверку фактов.
 
-## 3. Существующий каркас
+## 3. Текущая организация верхнего уровня
 
 ```text
 src/fact_checker/
-├── adapters/
-│   └── outbound/
-│       ├── llm/
-│       │   ├── gigachat.py
-│       │   └── ollama.py
-│       └── observability/
-│           └── langfuse.py
+├── adapters/outbound/           # LLM и observability
 ├── agents/
-│   └── simple_fact_checker/
-│       ├── agent.py
-│       ├── graph.py
-│       ├── prompts.py
-│       └── tools.py
+│   ├── tools.py                 # Общий think
+│   ├── planner/
+│   ├── simple_fact_checker/
+│   │   ├── agent/
+│   │   └── graph/
+│   ├── presentation_finalizer/
+│   └── main_graph/
+│       ├── graph.py             # Основной StateGraph
+│       └── aggregator.py        # Детерминированный merge
 ├── capabilities/
+│   ├── data/                    # Четыре набора синтетических fixtures
+│   ├── companies_catalog.py
 │   ├── bootstrap.py
-│   ├── base_exceptions.py
 │   ├── company_knowledge/
-│   │   ├── data.py
-│   │   ├── exceptions.py
-│   │   ├── models.py
-│   │   ├── service.py
-│   │   └── unavailable_service.py
 │   ├── financial_data/
-│   │   ├── data.py
-│   │   ├── exceptions.py
-│   │   ├── models.py
-│   │   └── service.py
 │   └── converter/
-│       ├── data.py
-│       ├── exceptions.py
-│       ├── models.py
-│       └── service.py
 ├── core/
-│   ├── config.py
-│   └── logger.py
-└── entrypoints/
-    ├── langgraph_dev.py
-    └── simple_fact_checker.py
+└── entrypoints/langgraph_dev.py
 ```
 
-Сейчас три in-memory capabilities, `create_agent`, tools через замыкания, общий prompt и внешний `StateGraph` реализованы; CLI удалён. LangGraph Dev экспортирует четыре варианта через entrypoint без дополнительных hosting-графов. Наличие кода не означает, что выполнена end-to-end проверка на реальном LLM-провайдере. Идеи fan-out и multi-agent остаются будущими исследованиями.
+В `langgraph.json` основной экспорт называется **`main_graph`**; отдельно доступны `graph`, `graph_unavailable`, `graph_prompt_injected` для Company Worker. Написанные модули ещё не означают, что завершены FastAPI, долговременное хранение состояния или полноценные E2E-тесты с провайдером.
 
 ## 4. Направление зависимостей
 

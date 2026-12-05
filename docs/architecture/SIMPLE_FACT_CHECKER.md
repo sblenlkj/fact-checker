@@ -1,5 +1,7 @@
 # Simple Fact Checker
 
+> **Историческое описание ДЗ1:** пути, число инструментов и runtime context ниже отражают прежнюю реализацию, а не текущее состояние после рефакторинга 28.11.2026. Актуальная структура: [LangChain Agent Structure](langchain_rules/AGENT_STRUCTURE.md) и [HW2 Application](../hw2/APPLICATION.md). Сохраняем этот файл как заметки о baseline, не используем его как источник текущих импортов.
+
 **Статус:** capabilities, четыре tools, `App`, prompt, внутренний `create_agent` и внешний `StateGraph` написаны. CLI удалён; четыре варианта экспортируются в LangGraph Dev, а их end-to-end исполнение требует проверки.  
 **Срок:** ДЗ1; формальные требования и демонстрация — [../hw1/README.md](../hw1/README.md).  
 **Общая организация кода:** [ARCHITECTURE.md](ARCHITECTURE.md).
