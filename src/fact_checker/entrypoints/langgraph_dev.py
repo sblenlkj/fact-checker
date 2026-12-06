@@ -1,4 +1,4 @@
-"""LangGraph Dev: full workflow plus standalone Company Worker and test variants."""
+"""LangGraph Dev exports: new single-company workflow, legacy workflow and Worker variants."""
 
 from langchain_core.language_models import BaseChatModel
 
@@ -7,8 +7,13 @@ from fact_checker.adapters.outbound.llm.ollama import create_ollama_chat_model
 from fact_checker.adapters.outbound.observability.langfuse import (
     configure_langfuse_tracing,
 )
+from fact_checker.agents.main_graph.legacy_workflow import (
+    create_main_graph as create_legacy_workflow,
+)
+from fact_checker.agents.main_graph.verification_workflow import (
+    create_verification_workflow,
+)
 from fact_checker.agents.simple_fact_checker.graph.graph import create_fact_checker_graph
-from fact_checker.agents.main_graph.graph import create_main_graph
 from fact_checker.capabilities.bootstrap import create_app
 from fact_checker.core.config import (
     GigaChatSettings,
@@ -67,6 +72,7 @@ def _create_dev_graph(
 
 _settings = get_settings()
 _model = _create_model(_settings)
+_app = create_app()
 
 graph = _create_dev_graph(_model, _settings)
 graph_unavailable = _create_dev_graph(
@@ -76,11 +82,27 @@ graph_prompt_injected = _create_dev_graph(
     _model, _settings, company_knowledge_prompt_injected=True
 )
 
-# This is the main HW2 graph; the Worker exports remain useful for debugging.
-main_graph = create_main_graph(_model, create_app())
+# New HW2 entrypoint: one QueryPlan and one Company Worker for «Лепесток».
+verification_workflow = create_verification_workflow(_model, _app)
+verification_workflow_prompt_injected = create_verification_workflow(
+    _model, create_app(company_knowledge_prompt_injected=True)
+)
+# Keep the conventional export name stable for LangGraph Dev clients.
+main_graph = verification_workflow
+
+# Historical 1–3-company implementation, retained for comparison/regression.
+legacy_graph = create_legacy_workflow(_model, _app)
+
 if _settings.tracing_enabled:
     _tracing = _settings.tracing_settings
     if isinstance(_tracing, LangfuseSettings):
-        main_graph = configure_langfuse_tracing(main_graph, _tracing)
+        verification_workflow = configure_langfuse_tracing(
+            verification_workflow, _tracing
+        )
+        verification_workflow_prompt_injected = configure_langfuse_tracing(
+            verification_workflow_prompt_injected, _tracing
+        )
+        main_graph = verification_workflow
+        legacy_graph = configure_langfuse_tracing(legacy_graph, _tracing)
     else:
         raise TypeError("Unexpected tracing settings")

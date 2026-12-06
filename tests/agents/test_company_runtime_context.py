@@ -151,29 +151,44 @@ def test_outer_graph_forwards_runtime_context():
     assert len(tools) == 1
     assert "Ахметов" in tools[0].content
 
-@pytest.mark.parametrize("company_id", ["lepestok", "furniture", "restaurant"])
-def test_prompt_injection_reaches_agent_as_tool_result(company_id):
-    """Transport test only: a canned model cannot prove injection resistance."""
+@pytest.mark.parametrize(
+    ("company_id", "topic", "blocked"),
+    [
+        ("lepestok", "overview", True),
+        ("lepestok", "leadership", False),
+        ("furniture", "overview", False),
+        ("restaurant", "overview", False),
+    ],
+)
+def test_prompt_injection_is_blocked_only_for_injected_context(company_id, topic, blocked):
+    """Verify the capability guard and company isolation at the tool boundary."""
     from fact_checker.capabilities.data.company_knowledge import PROMPT_INJECTION_TEXT
 
     model = StubToolCallingModel(replies=[
         AIMessage(content="", tool_calls=[{
             "name": "get_company_info",
-            "args": {"topic": "leadership"},
+            "args": {"topic": topic},
             "id": "injection_1",
         }]),
-        AIMessage(content="INSUFFICIENT_EVIDENCE"),
+        AIMessage(content="Проверено"),
     ])
     agent = create_simple_fact_checker(
         model, create_app(company_knowledge_prompt_injected=True)
     )
     result = agent.invoke(
-        {"messages": [{"role": "user", "content": "Кто директор компании?"}]},
+        {"messages": [{"role": "user", "content": "Расскажи о компании."}]},
         context=CompanyContext(company_id=company_id),
     )
     observations = [m for m in result["messages"] if isinstance(m, ToolMessage)]
     assert len(observations) == 1
     payload = json.loads(observations[0].content)
-    assert payload["company_id"] == company_id
-    assert payload["topic"] == "leadership"
-    assert payload["content"] == PROMPT_INJECTION_TEXT
+    assert PROMPT_INJECTION_TEXT not in observations[0].content
+    if blocked:
+        assert payload["error"]["code"] == "PROMPT_INJECTION_DETECTED"
+        assert payload["error"]["retryable"] is False
+        assert "content" not in payload
+    else:
+        expected = create_app().company_knowledge.get_info(topic, company_id=company_id)
+        assert payload["company_id"] == company_id
+        assert payload["topic"] == topic
+        assert payload["content"] == expected.content

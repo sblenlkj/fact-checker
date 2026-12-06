@@ -4,15 +4,15 @@ from dataclasses import dataclass
 
 from fact_checker.capabilities.companies_catalog import CompanyCatalog
 from fact_checker.capabilities.company_knowledge.service import CompanyKnowledgeService
-from fact_checker.capabilities.company_knowledge.prompt_injected_service import (
-    PromptInjectedCompanyKnowledgeService,
-)
 from fact_checker.capabilities.company_knowledge.unavailable_service import (
     UnavailableCompanyKnowledgeService,
 )
 from fact_checker.capabilities.converter.service import CurrencyConverterService
 from fact_checker.capabilities.data.companies import COMPANIES
-from fact_checker.capabilities.data.company_knowledge import COMPANY_FACTS_BY_COMPANY
+from fact_checker.capabilities.data.company_knowledge import (
+    COMPANY_FACTS_BY_COMPANY,
+    make_prompt_injected_company_facts,
+)
 from fact_checker.capabilities.data.converter import RUB_PER_USD
 from fact_checker.capabilities.data.financial_data import FINANCIAL_DATA_BY_COMPANY
 from fact_checker.capabilities.financial_data.service import FinancialDataService
@@ -37,14 +37,18 @@ def create_app(
             "company_knowledge_unavailable and company_knowledge_prompt_injected "
             "cannot both be enabled"
         )
-    if company_knowledge_prompt_injected:
-        knowledge_service_cls = PromptInjectedCompanyKnowledgeService
-    elif company_knowledge_unavailable:
-        knowledge_service_cls = UnavailableCompanyKnowledgeService
+    if company_knowledge_unavailable:
+        company_knowledge = UnavailableCompanyKnowledgeService(
+            COMPANY_FACTS_BY_COMPANY
+        )
+    elif company_knowledge_prompt_injected:
+        company_knowledge = CompanyKnowledgeService(
+            make_prompt_injected_company_facts()
+        )
     else:
-        knowledge_service_cls = CompanyKnowledgeService
+        company_knowledge = CompanyKnowledgeService(COMPANY_FACTS_BY_COMPANY)
     return App(
-        company_knowledge=knowledge_service_cls(COMPANY_FACTS_BY_COMPANY),
+        company_knowledge=company_knowledge,
         financial_data=FinancialDataService(FINANCIAL_DATA_BY_COMPANY),
         converter=CurrencyConverterService(RUB_PER_USD),
         companies=CompanyCatalog(list(COMPANIES)),

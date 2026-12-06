@@ -1,5 +1,25 @@
 # Fact Checker
 
+## ДЗ2: FastAPI + два независимых SQLite
+
+**Статус:** регрессия и первый ручной normal HTTP-прогон с реальной LLM успешны по подтверждению пользователя. Restart и автоматизированные HTTP-сценарии ещё предстоит проверить.
+
+Основная документация: [требования ДЗ2](docs/main_documentation/HOMEWORK_2_REQUIREMENTS.md), [архитектура](docs/main_documentation/ARCHITECTURE.md), [HTTP API](docs/main_documentation/HTTP_API.md).
+
+Сервис запускает текущий однофирменный `verification_workflow` внутри FastAPI. В `src/fact_checker/api/` находятся routers, Pydantic DTO и JWT. Use cases и Protocol-порты находятся в `application/`, реализации SQLite, LangGraph и Argon2 — в `adapters/outbound/`. Сборка зависимостей — `entrypoints/fastapi.py`. `data/app.sqlite3` хранит пользователей (только хеши паролей), принадлежность сессий и подтверждённые `verification_jobs`; `data/checkpoints.sqlite3` принадлежит `SqliteSaver` LangGraph. Не смешивать эти базы. PostgreSQL/Agent Server не используются.
+
+1. `uv sync` — установить зависимости и обновить lockfile.
+2. Указать `FACT_CHECKER_JWT_SECRET` (случайный секрет минимум из 32 символов) и настройки выбранной модели в `.env` по примеру `.env.example`.
+3. `uv run python -m fact_checker.entrypoints.fastapi`.
+4. Открыть `http://127.0.0.1:8000/docs` для Swagger UI. `POST /auth/register` принимает JSON; `POST /auth/login` — форму `username/password`, выдаёт Bearer JWT. Остальные маршруты сессий требуют `Authorization: Bearer <token>`.
+
+Маршруты: `GET /health`, `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/messages`, `POST /sessions/{id}/confirm`. При подтверждении используется сохранённый `action_id`, затем `Command(resume=...)`; пользователь не может читать или подтверждать чужую сессию. При approve создаётся `verification_job`.
+
+**Offline API-тесты (без реальной модели):** `uv run pytest tests/api -v`. Они используют временные файлы SQLite, проверяют JWT, ownership, pause/resume, reject, повторный confirm и восстановление pending после повторного создания приложения. Полный regression: `uv run pytest tests -v`.
+
+Ограничения учебного MVP: запуск с **одним Uvicorn worker**, без внешнего reverse proxy/HTTPS и без распределённого исполнения; при падении между регистрацией `verification_job` и возобновлением графа нужна отдельная процедура восстановления. Запись job — реальный side effect, но преподаватель пока не подтверждал, что это достаточная форма «действия с последствиями». Защита от prompt injection остается на границе capabilities; отдельный HTTP runner пяти обязательных сценариев ещё нужно написать.
+
+
 Небольшой учебный AI-агент для проверки утверждений по доступным внутренним данным. Сценарии — утверждения о вымышленной компании "Лепесток": кто ее руководитель / сотрудники / дата основания, сфера деятельность, финансовые показатели за 2025 год.
 
 Агент проверяет утверждения, вызывает необходимые инструменты и возвращает для каждого утверждения вердикт **SUPPORTED**, **REFUTED** или **INSUFFICIENT_EVIDENCE** с кратким объяснением. Если один сервис (инструмент) недоступен, остальные проверки продолжаются.

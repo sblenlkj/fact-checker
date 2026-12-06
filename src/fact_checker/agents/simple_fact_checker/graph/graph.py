@@ -62,7 +62,15 @@ def _initial_messages(state: CheckerState) -> list[BaseMessage]:
         return state["messages"]
     parsed = CompanyTask.model_validate(task)
     numbered = "\n".join(
-        f"- [{claim.claim_id}] {claim.text}" for claim in parsed.claims
+        (
+            f"- [{claim.claim_id}] {claim.text}"
+            + (
+                f"\n  Вопрос для проверки: {claim.verification_question}"
+                if claim.verification_question
+                else ""
+            )
+        )
+        for claim in parsed.claims
     )
     return [
         HumanMessage(

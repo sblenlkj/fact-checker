@@ -2,6 +2,9 @@
   "dependencies": ["."],
   "graphs": {
     "main_graph": "./src/fact_checker/entrypoints/langgraph_dev.py:main_graph",
+    "verification_workflow": "./src/fact_checker/entrypoints/langgraph_dev.py:verification_workflow",
+    "verification_workflow_prompt_injected": "./src/fact_checker/entrypoints/langgraph_dev.py:verification_workflow_prompt_injected",
+    "legacy_graph": "./src/fact_checker/entrypoints/langgraph_dev.py:legacy_graph",
     "graph": "./src/fact_checker/entrypoints/langgraph_dev.py:graph",
     "graph_unavailable": "./src/fact_checker/entrypoints/langgraph_dev.py:graph_unavailable",
     "graph_prompt_injected": "./src/fact_checker/entrypoints/langgraph_dev.py:graph_prompt_injected"

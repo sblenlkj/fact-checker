@@ -8,7 +8,8 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from fact_checker.agents.main_graph.aggregator import AggregatedReport
-from fact_checker.agents.planner.contracts import VerificationPlan
+from fact_checker.agents.planner.contracts import QueryPlan, VerificationPlan
+from fact_checker.agents.simple_fact_checker.graph.contracts import CompanyResult
 from fact_checker.agents.tools import think
 from fact_checker.capabilities.companies_catalog import CompanyCatalog
 from fact_checker.core.logger import get_logger
@@ -38,7 +39,7 @@ def create_presentation_agent(model: BaseChatModel):
     )
 
 
-def _fallback(plan: VerificationPlan, catalog: CompanyCatalog) -> ReportView:
+def _fallback(plan: VerificationPlan | QueryPlan, catalog: CompanyCatalog) -> ReportView:
     return ReportView(
         title="Результаты проверки утверждений",
         sections=[
@@ -59,7 +60,7 @@ def _fallback(plan: VerificationPlan, catalog: CompanyCatalog) -> ReportView:
     )
 
 
-def validate_report_view(view: ReportView, plan: VerificationPlan) -> ReportView:
+def validate_report_view(view: ReportView, plan: VerificationPlan | QueryPlan) -> ReportView:
     expected = {
         task.company_id: {claim.claim_id for claim in task.claims}
         for task in plan.tasks
@@ -79,14 +80,15 @@ def validate_report_view(view: ReportView, plan: VerificationPlan) -> ReportView
 
 def make_report_view(
     model: BaseChatModel,
-    report: AggregatedReport,
-    plan: VerificationPlan,
+    report: AggregatedReport | CompanyResult,
+    plan: VerificationPlan | QueryPlan,
     catalog: CompanyCatalog,
     *,
     config: RunnableConfig | None = None,
 ) -> ReportView:
     """Validate final tool submission, never let LLM change domain report."""
-    result_by_company = {result.company_id: result for result in report.results}
+    results = [report] if isinstance(report, CompanyResult) else report.results
+    result_by_company = {result.company_id: result for result in results}
     payload = []
     for task in plan.tasks:
         verdict_by_id = {

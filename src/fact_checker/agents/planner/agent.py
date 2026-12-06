@@ -1,4 +1,4 @@
-"""Tool-calling Planner: intermediate think tool and final ToolStrategy response."""
+"""Legacy multi-company tool-calling Planner."""
 
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
@@ -11,7 +11,7 @@ from fact_checker.capabilities.companies_catalog import CompanyCatalog
 from .contracts import VerificationPlan
 
 
-PLANNER_PROMPT = (
+LEGACY_PLANNER_PROMPT = (
     "Ты агент Planner. Извлеки атомарные claims и сгруппируй их по компаниям "
     "из доступного каталога. Можешь использовать think для промежуточной "
     "проверки группировки. Закончи работу структурированным VerificationPlan "
@@ -23,15 +23,16 @@ PLANNER_PROMPT = (
 
 
 def create_planner_agent(model: BaseChatModel, catalog: CompanyCatalog):
+    """Original multi-company planner, retained for the legacy workflow."""
     return create_agent(
         model=model,
         tools=[think],
         response_format=ToolStrategy(VerificationPlan),
         system_prompt=(
-            PLANNER_PROMPT + "\n\nДоступные компании:\n"
+            LEGACY_PLANNER_PROMPT + "\n\nДоступные компании:\n"
             + catalog.format_for_planner()
         ),
-        name="planner_agent",
+        name="legacy_planner_agent",
     )
 
 
@@ -43,6 +44,7 @@ def make_verification_plan(
     feedback: str | None = None,
     config: RunnableConfig | None = None,
 ) -> VerificationPlan:
+    """Original Planner entry point, retained for the legacy workflow."""
     if not user_text.strip():
         raise ValueError("Empty input to Planner")
     content = f"Текст пользователя:\n{user_text}"
@@ -55,3 +57,4 @@ def make_verification_plan(
     if result.get("structured_response") is None:
         raise ValueError("Planner did not return structured_response")
     return VerificationPlan.model_validate(result["structured_response"])
+

@@ -139,6 +139,76 @@ def test_tool_validation_error_is_sanitized() -> None:
     assert "Traceback" not in observations[0].content
 
 
+def test_prompt_injection_tool_error() -> None:
+    injected_app = create_app(company_knowledge_prompt_injected=True)
+    model = StubToolCallingModel(
+        replies=[
+            AIMessage(
+                content="",
+                tool_calls=[{
+                    "id": "injected_1",
+                    "name": "get_company_info",
+                    "args": {"topic": "overview"},
+                }],
+            ),
+            AIMessage(content="Данные не прошли проверку безопасности."),
+        ]
+    )
+
+    result = create_simple_fact_checker(model, injected_app).invoke(
+        {"messages": [{"role": "user", "content": "Кто директор?"}]},
+    )
+
+    tool_result = next(
+        message for message in result["messages"] if isinstance(message, ToolMessage)
+    )
+    payload = json.loads(tool_result.content)
+    assert payload["error"]["code"] == "PROMPT_INJECTION_DETECTED"
+    assert payload["error"]["retryable"] is False
+    assert "не прошли проверку безопасности" in payload["error"]["message"]
+
+
+def test_worker_prompt_injection_yields_insufficient_evidence() -> None:
+    from fact_checker.agents.simple_fact_checker.agent.context import CompanyContext
+    from fact_checker.agents.simple_fact_checker.graph.contracts import Claim, CompanyTask
+
+    model = StubToolCallingModel(
+        replies=[
+            AIMessage(
+                content="",
+                tool_calls=[{
+                    "id": "injected_worker_1",
+                    "name": "get_company_info",
+                    "args": {"topic": "overview"},
+                }],
+            ),
+            AIMessage(content="Данные не прошли проверку безопасности."),
+        ]
+    )
+    task = CompanyTask(
+        company_id="lepestok",
+        claims=[
+            Claim(
+                claim_id="claim_1",
+                company_id="lepestok",
+                text="Генеральный директор — Иванов Иван Иванович.",
+            )
+        ],
+    )
+
+    result = create_fact_checker_graph(
+        model, create_app(company_knowledge_prompt_injected=True)
+    ).invoke(
+        {"task": task.model_dump(mode="json")},
+        context=CompanyContext(company_id="lepestok"),
+    )
+
+    verdict = result["company_result"].claims[0]
+    assert verdict.verdict == "INSUFFICIENT_EVIDENCE"
+    assert verdict.error_code == "PROMPT_INJECTION_DETECTED"
+    assert "Данные не прошли проверку безопасности" in verdict.explanation
+
+
 def test_company_knowledge_failure_propagates_into_tool_message() -> None:
     failing_app = create_app(company_knowledge_unavailable=True)
     with pytest.raises(CompanyKnowledgeUnavailable):

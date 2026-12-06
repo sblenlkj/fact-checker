@@ -32,6 +32,7 @@ def collect_evidence(
 
     blocks: dict[str, EvidenceBlock] = {}
     error_code: str | None = None
+    security_rejection = False
     for message in messages:
         if not isinstance(message, ToolMessage):
             continue
@@ -45,7 +46,12 @@ def collect_evidence(
         if not isinstance(payload, dict):
             continue
         if isinstance(payload.get("error"), dict):
-            error_code = str(payload["error"].get("code", "TOOL_ERROR"))
+            current_error = str(payload["error"].get("code", "TOOL_ERROR"))
+            if current_error == "PROMPT_INJECTION_DETECTED":
+                security_rejection = True
+                error_code = current_error
+            elif error_code is None:
+                error_code = current_error
             continue
         # The two company-aware capabilities must match the worker scope.
         if name in {"get_company_info", "get_financial_data"}:
@@ -63,6 +69,10 @@ def collect_evidence(
             summary=canonical[:800],
             data=payload,
         )
+    # A security rejection invalidates the retrieval result as a whole;
+    # do not let other tool outputs turn this run into a positive/negative verdict.
+    if security_rejection:
+        return [], "PROMPT_INJECTION_DETECTED"
     return list(blocks.values()), error_code
 
 
@@ -72,6 +82,11 @@ def insufficient_result(
     *,
     error_code: str,
 ) -> CompanyResult:
+    explanation = (
+        "Данные не прошли проверку безопасности. Вердикт не вынесен."
+        if error_code == "PROMPT_INJECTION_DETECTED"
+        else "Проверка не завершена; достоверный вердикт отсутствует."
+    )
     return CompanyResult(
         company_id=task.company_id,
         evidence=evidence,
@@ -79,7 +94,7 @@ def insufficient_result(
             ClaimVerdict(
                 claim_id=claim.claim_id,
                 verdict="INSUFFICIENT_EVIDENCE",
-                explanation="Проверка не завершена; достоверный вердикт отсутствует.",
+                explanation=explanation,
                 error_code=error_code,
             )
             for claim in task.claims

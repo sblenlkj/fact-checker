@@ -3,6 +3,8 @@
 from collections.abc import Mapping
 
 from fact_checker.capabilities.companies_catalog import CompanyId, DEFAULT_COMPANY_ID
+from fact_checker.capabilities.prompt_injection_checker import prompt_injection_guard
+
 from .exceptions import UnknownCompany, UnknownCompanyTopic
 from .models import CompanyInfo, CompanyTopic
 
@@ -15,6 +17,7 @@ class CompanyKnowledgeService:
     ) -> None:
         self._companies = companies
 
+    @prompt_injection_guard
     def get_info(
         self, topic: CompanyTopic, *, company_id: CompanyId = DEFAULT_COMPANY_ID
     ) -> CompanyInfo:

@@ -13,6 +13,10 @@ class Claim(BaseModel):
     claim_id: str = Field(min_length=1)
     company_id: CompanyId
     text: str = Field(min_length=1)
+    verification_question: str | None = Field(
+        default=None,
+        description="Neutral question that guides retrieval for this claim.",
+    )
 
 
 class CompanyTask(BaseModel):

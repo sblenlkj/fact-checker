@@ -1,1 +1,1 @@
-"""Top-level LangGraph orchestration and deterministic result aggregation."""
+"""Application-level workflows and deterministic result aggregation."""

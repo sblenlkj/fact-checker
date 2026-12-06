@@ -19,7 +19,7 @@ from fact_checker.agents.presentation_finalizer.contracts import (
 from fact_checker.agents.simple_fact_checker.graph.contracts import (
     Claim, ClaimVerdict, CompanyResult, CompanyTask, EvidenceBlock,
 )
-from fact_checker.agents.main_graph.graph import create_main_graph
+from fact_checker.agents.main_graph.legacy_workflow import create_main_graph
 from fact_checker.capabilities.bootstrap import create_app
 
 

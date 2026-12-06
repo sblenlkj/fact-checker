@@ -17,3 +17,10 @@ class CapabilityDataNotFound(CapabilityError):
 class CapabilityUnavailable(CapabilityError):
     code = "SERVICE_UNAVAILABLE"
     retryable = True
+
+
+class PromptInjectionDetected(CapabilityError):
+    """Capability data contained a known prompt-injection signature."""
+
+    code = "PROMPT_INJECTION_DETECTED"
+    retryable = False
