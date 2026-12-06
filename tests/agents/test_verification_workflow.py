@@ -5,12 +5,10 @@ from uuid import uuid4
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import (
-    AIMessage,
     HumanMessage,
     SystemMessage,
     ToolMessage,
 )
-from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
@@ -63,42 +61,28 @@ class WorkflowModelStub(BaseChatModel):
     def _llm_type(self) -> str:
         return "verification-workflow-test"
 
+    finalizer_calls: int = 0
+
     def with_structured_output(self, schema, **kwargs):
-        def return_plan(input_value):
-            self.planner_messages = input_value
-            return self.query_plan
-
-        return RunnableLambda(return_plan)
-
-    def bind_tools(self, tools, *, tool_choice=None, **kwargs):
-        self.tool_names = [tool.name for tool in tools]
-        return self
+        def respond(messages):
+            if schema is QueryPlan:
+                self.planner_messages = messages
+                return self.query_plan
+            assert schema is ReportView
+            self.finalizer_calls += 1
+            payload = json.loads(messages[-1].content)
+            assert payload[0]["claims"][0]["explanation"] == "Тестовый результат."
+            return ReportView(title="Результаты проверки", sections=[
+                CompanySection(company_id=task.company_id, heading="Лепесток", cards=[
+                    ClaimCard(claim_id=claim.claim_id, heading=claim.text,
+                              short_explanation="Проверка завершена.")
+                    for claim in task.claims
+                ]) for task in self.query_plan.tasks
+            ])
+        return RunnableLambda(respond)
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        if "ReportView" not in self.tool_names:
-            raise AssertionError(f"Unexpected tool set: {self.tool_names}")
-        sections = [
-            CompanySection(
-                company_id=task.company_id,
-                heading="Лепесток",
-                cards=[
-                    ClaimCard(
-                        claim_id=claim.claim_id,
-                        heading=claim.text,
-                        short_explanation="Проверка завершена.",
-                    )
-                    for claim in task.claims
-                ],
-            )
-            for task in self.query_plan.tasks
-        ]
-        view = ReportView(title="Результаты проверки", sections=sections)
-        message = AIMessage(content="", tool_calls=[{
-            "id": "submit_view",
-            "name": "ReportView",
-            "args": view.model_dump(mode="json"),
-        }])
-        return ChatResult(generations=[ChatGeneration(message=message)])
+        raise AssertionError("Unexpected unstructured model call")
 
 
 class FakeWorker:
@@ -178,6 +162,7 @@ def test_single_company_workflow_requires_approval_then_completes():
     config, pending, action_id = start(graph)
 
     assert worker.calls == 0
+    assert isinstance(pending["plan"], dict)
     approval = pending["__interrupt__"][0].value
     assert len(approval["plan"]["tasks"]) == 1
     assert approval["plan"]["tasks"][0]["company_id"] == "lepestok"
@@ -189,8 +174,14 @@ def test_single_company_workflow_requires_approval_then_completes():
 
     assert result["run_status"] == "completed"
     assert worker.calls == 1
-    assert result["final_report"].company_id == "lepestok"
-    assert result["report_view"].sections[0].cards[0].claim_id == "claim_1"
+    assert result["final_report"]["company_id"] == "lepestok"
+    assert result["report_view"]["sections"][0]["cards"][0]["claim_id"] == "claim_1"
+    assert result["report_view"]["title"] == "Результаты проверки"
+    assert model.finalizer_calls == 1
+    saved = graph.get_state(config).values
+    for key in ("plan", "company_result", "final_report", "report_view"):
+        assert isinstance(saved[key], dict)
+        json.dumps(saved[key], ensure_ascii=False)
 
 
 def test_reject_does_not_invoke_worker():

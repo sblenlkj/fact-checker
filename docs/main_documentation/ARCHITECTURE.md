@@ -318,3 +318,11 @@ uv run pytest tests/api -v
 8. adapters/outbound/persistence/sqlite_store.py и tests/api/test_api.py — persistence и проверка поведения.
 
 Документ следует обновлять при изменении границ слоёв, контрактов или workflow. Исторические планы и архивные реализации не следует принимать за текущую архитектуру.
+
+## Сериализация состояния и Presentation Finalizer
+
+В актуальном VerificationWorkflowState поля plan, company_result, final_report и report_view содержат JSON-совместимые словари, полученные через model_dump(mode="json"). На входе предметных операций модели восстанавливаются через model_validate(). Это устраняет необходимость регистрации этих собственных классов для новых checkpoints основного графа. LangChain messages сохраняют штатные типы. Вложенный Company Worker компилируется без собственного checkpointer и пока сохраняет типизированный CompanyResult на своей выходной границе; legacy workflow сохраняет прежний контракт. Совместимость вложенного исполнения со строгим MessagePack необходимо проверить реальным прогоном.
+
+Presentation Finalizer использует один вызов model.with_structured_output(ReportView).invoke с SystemMessage, HumanMessage и RunnableConfig, без create_agent, think и агентного цикла. Payload содержит claim_id, text, verdict и explanation. Валидация идентификаторов и детерминированный fallback сохранены. ReportView и вложенные контракты имеют docstring для JSON Schema. Общий Finalizer поддерживает также legacy AggregatedReport.
+
+Старые checkpoints не мигрируются автоматически. Для проверки использовать новую checkpoint-базу и LANGGRAPH_STRICT_MSGPACK=true. Регрессия после данного изменения ещё не подтверждена.

@@ -37,18 +37,35 @@ def create_graph(
     from fact_checker.capabilities.bootstrap import create_app
     from fact_checker.core.config import GigaChatSettings, OllamaSettings, get_settings
 
-    llm_settings = get_settings().llm_settings
+    settings = get_settings()
+    llm_settings = settings.llm_settings
     if isinstance(llm_settings, GigaChatSettings):
         model = create_gigachat_chat_model(llm_settings)
     elif isinstance(llm_settings, OllamaSettings):
         model = create_ollama_chat_model(llm_settings)
     else:
         raise TypeError("Unsupported LLM provider")
+
     capabilities = create_app(
         company_knowledge_unavailable=fixture_mode == "unavailable",
         company_knowledge_prompt_injected=fixture_mode == "injected",
     )
-    return create_verification_workflow(model, capabilities, checkpointer=checkpointer)
+    graph = create_verification_workflow(
+        model, capabilities, checkpointer=checkpointer
+    )
+
+    if settings.tracing_enabled:
+        if settings.tracing_settings is None:
+            raise RuntimeError(
+                "Tracing is enabled, but tracing settings were not initialized"
+            )
+        from fact_checker.adapters.outbound.observability.langfuse import (
+            configure_langfuse_tracing,
+        )
+
+        graph = configure_langfuse_tracing(graph, settings.tracing_settings)
+
+    return graph
 
 
 @contextmanager

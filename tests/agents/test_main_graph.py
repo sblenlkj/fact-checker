@@ -7,6 +7,7 @@ import pytest
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
@@ -56,6 +57,29 @@ class PlannerFinalizerStub(BaseChatModel):
         self.tool_names = [tool.name for tool in tools]
         return self
 
+    def with_structured_output(self, schema, **kwargs):
+        assert schema is ReportView
+        def respond(messages):
+            sections = []
+            for company in self.plan.tasks:
+                sections.append(CompanySection(
+                    company_id=company.company_id,
+                    heading=company.company_id,
+                    cards=[
+                        ClaimCard(
+                            claim_id=claim.claim_id,
+                            heading=claim.text,
+                            short_explanation="Готово",
+                        )
+                        for claim in company.claims
+                    ],
+                ))
+            if self.invalid_presentation:
+                sections[0].cards[0].claim_id = "unknown"
+            view = ReportView(title="Результат", sections=sections)
+            return view
+        return RunnableLambda(respond)
+
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         if "VerificationPlan" in self.tool_names:
             if self.think_before_submit and not any(
@@ -74,29 +98,7 @@ class PlannerFinalizerStub(BaseChatModel):
                     "name": "VerificationPlan",
                     "args": self.plan.model_dump(mode="json"),
                 }])
-        elif "ReportView" in self.tool_names:
-            sections = []
-            for company in self.plan.tasks:
-                sections.append(CompanySection(
-                    company_id=company.company_id,
-                    heading=company.company_id,
-                    cards=[
-                        ClaimCard(
-                            claim_id=claim.claim_id,
-                            heading=claim.text,
-                            short_explanation="Готово",
-                        )
-                        for claim in company.claims
-                    ],
-                ))
-            if self.invalid_presentation:
-                sections[0].cards[0].claim_id = "unknown"
-            view = ReportView(title="Результат", sections=sections)
-            msg = AIMessage(content="", tool_calls=[{
-                "id": "submit_view",
-                "name": "ReportView",
-                "args": view.model_dump(mode="json"),
-            }])
+
         else:
             raise AssertionError("Unexpected tool set in agent")
         return ChatResult(generations=[ChatGeneration(message=msg)])

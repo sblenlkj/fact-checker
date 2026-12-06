@@ -1,70 +1,154 @@
-# Fact Checker HW2 — TODO
+# Fact Checker — актуальный TODO
 
-**Состояние:** 25.11.2026. Это список **не выполненных задач**, если не отмечено иначе. Приоритет: [требования ДЗ2](../hw2/HOMEWORK_REQUIREMENTS.md), затем дополнительные агентные эксперименты. **Дедлайн: 06.12.2026 23:59** по конспекту.
+**Обновлено:** 6 декабря 2026  
+**Назначение:** рабочий план завершения ДЗ2. Это список оставшихся проверок и доработок, а не перечень всех функций проекта.  
+**Главный источник требований:** [HOMEWORK_2_REQUIREMENTS.md](../main_documentation/HOMEWORK_2_REQUIREMENTS.md).  
+**Точка входа в проект:** [корневой README](../../README.md).  
+**Основной ручной сценарный стенд:** [notebooks/hw2_http_scenarios.ipynb](../../notebooks/hw2_http_scenarios.ipynb).
 
-## P0 — подтвердить рабочий runtime и обязательные свойства
+## Текущая точка
 
-- [ ] **Feasibility spike standalone Agent Server:** `langgraph build`, Compose+Postgres+Redis, SDK thread/run/interrupt, restore; выяснить лицензию/ключи и возможность Langfuse tracing.
-- [ ] **Go/no-go runtime:** если standalone недоступен — реализовать open-source `LangGraph + FastAPI/worker + PostgresSaver/AsyncPostgresSaver`, проверить сохранение thread и `Command(resume)`.
-- [ ] Уточнить и реализовать **реальное действие с последствиями для HITL**: idempotent persisted `verification_job` либо (если требуется) подтверждаемое `publish_report`.
-- [ ] Описать и протестировать lifecycle action (`action_id`, `plan_hash`, TTL, approve/reject/comment, repeat/replay, возобновление без двойных side effects).
-- [ ] Сформировать запуск **одной командой** + docker compose volumes, healthcheck, env example, ограничения.
+### Уже реализовано
 
-## P1 — domain workflow и строгие контракты
+- [x] Однофирменный workflow для «Лепестка»: Query Planner → HITL → Company Worker → Presentation Finalizer.
+- [x] Planner с structured output, выделением claims и нейтральных вопросов.
+- [x] Company Worker с предметными tools, evidence и структурированными вердиктами.
+- [x] Tool-result prompt-injection guard на границе Company Knowledge capability.
+- [x] Fixtures normal / unavailable / injected.
+- [x] FastAPI, JWT, Argon2, регистрация и авторизация.
+- [x] Session ownership и блокировка изменяющих запросов в рамках выбранного однопроцессного запуска.
+- [x] Две отдельные SQLite-базы: application store и LangGraph SqliteSaver.
+- [x] HITL через interrupt/resume; при approve создаётся verification_job, reject не создаёт job.
+- [x] Offline API tests с настоящими SQLite/SqliteSaver и детерминированным тестовым графом.
+- [x] Регрессионные тесты agents/capabilities проходили по подтверждению пользователя.
+- [x] Один ручной normal HTTP-прогон с реальной LLM дал SUPPORTED для года основания и REFUTED для неверного имени директора.
+- [x] Архитектурная документация и описание HTTP API.
 
-- [ ] Прогнать регрессионные тесты после структурного рефакторинга `simple_fact_checker/agent/` и `simple_fact_checker/graph/`; Fact Checker имеет 3 data tools, общий `agents.tools.think` используется только Planner/Presentation Finalizer.
+### Пока не подтверждено end-to-end
 
+- [ ] Новый API целиком запускается из актуального локального окружения одной документированной командой.
+- [ ] Pending action настоящего графа переживает остановку и повторный запуск отдельного FastAPI-процесса.
+- [ ] Все ветви approve / reject / comment / replay проверены через реальный HTTP API.
+- [ ] Режимы unavailable и injected проверены через HTTP API с реальной LLM.
+- [ ] Все пять обязательных сценариев имеют воспроизводимый PASS/FAIL результат.
+- [ ] Корневой README содержит актуальную инструкцию запуска и навигацию по документации/ноутбукам.
 
-- [ ] Прогнать `uv run pytest tests/capabilities tests/agents -v` (последний отчёт пользователя до нового workflow: 104 passed, 1 failed по старой фабрике; ссылка в тесте исправлена).
-- [ ] Проверить локальный HITL interrupt/resume с MemorySaver и Agent Server SDK; доказать side effect на этапе HTTP/service.
+---
 
+## P0 — завершить обязательную проверку сервиса
 
-- [ ] **Контрольное прохождение этапов 1–2:** выполнить `uv run pytest tests/capabilities tests/agents -v`, затем реальный LLM smoke run нормального/недоступного/injected графов и поправить совместимость структурированного вывода.
-- [x] Убраны `ArchitectureType/ONLY_AGENT` и standalone-budget middleware; `langgraph.json` содержит `main_graph` и три варианта Company Worker, `finalize_on_budget` отделён по имени от будущего Presentation Finalizer.
+### 1. Проверить локальный запуск и регрессию
 
+- [ ] Выполнить `uv sync` в актуальном окружении.
+- [ ] Выполнить полный набор: `uv run pytest tests -v`.
+- [ ] Если полный набор падает — отделить регрессию от ошибок окружения/провайдера, исправить и повторить.
+- [ ] Запустить FastAPI командой из корневого README.
+- [ ] Проверить `GET /health` и Swagger UI `/docs`.
+- [ ] Зафиксировать фактические команды и вывод; не записывать ожидаемый результат как выполненный.
 
-- [ ] **Проверить тестами** добавленные mock-данные трёх компаний и рефакторинг fixtures в `capabilities/data/` (код записан 28.11.2026; совместимость ДЗ1 подтвердить прогоном pytest).
-- [x] Введён `VerificationPlan` с 1–3 CompanyTask, глобально уникальными `claim_id` и уникальными компаниями; повторно проверить контракт через `pytest`.
-- [x] Написан LLM Planner на `with_structured_output(VerificationPlan)` и повторное планирование по `comment`. **Открыто:** полноценный `ask_user` для полностью неоднозначного запроса и реальный LLM smoke-test.
-- [x] **Один Company Worker готов на уровне кода**: `create_fact_checker_graph`, typed `CompanyTask`, runtime `CompanyContext`, общие tools. **Проверить тестами**; запуск N=1–3 ветвей — задача будущего Planner.
-- [x] **Контракты Worker и evidence registry записаны в коде**: `Claim`, `CompanyTask`, `ClaimVerdict`, `EvidenceBlock`, `CompanyResult`, структурированный draft и строгая referential validation. **Не считать протестированным** до `pytest`; semantic validation и injection resistance остаются открытыми.
-- [x] Реализован deterministic Aggregator с проверкой claims/evidence/коллизий и `WORKER_MISSING`; тесты добавлены, прогон ожидается.
-- [x] Реализован Presentation Finalizer → `ReportView` и Python-проверка ID; есть deterministic fallback. Вердикты/evidence в нём не изменяются. Тесты добавлены, прогон ожидается.
-- [ ] Прогнать тесты динамического fan-out 1/2/3 через `Send`, reducer `branch_results` и отсутствие shared `messages` между workers. Код написан; реальная нагрузочная проверка параллельности ещё нужна.
-- [ ] Запустить новый `tests/agents/test_company_worker_contracts.py` и ранее добавленные тесты; исправить ошибки запуска и совместимости с GigaChat/Ollama `with_structured_output`. Unit tests Planner/Finalizer/fan-out — после их реализации.
+### 2. Проверить HTTP + JWT + сессии
 
-## P1 — сервис, HITL и проверки преподавателя
+- [ ] Зарегистрировать пользователя и выполнить login.
+- [ ] Проверить `GET /auth/me`.
+- [ ] Создать сессию и получить её snapshot.
+- [ ] Проверить, что запрос без JWT отклоняется.
+- [ ] Проверить, что другой пользователь не может читать или изменять чужую сессию.
+- [ ] Проверить конкурентный/повторный mutating-запрос и ожидаемый HTTP 409 там, где он предусмотрен контрактом.
 
-**Дополнительный чек-лист к этому этапу:** [заметки по лекции 4](../hw2/LECTURE4_SERVICE_NOTES.md) (28.11.2026). Не дублировать их здесь целиком.
+### 3. Проверить HITL на настоящем workflow
 
-- [ ] Выбрать механизм **session lock** с межпроцессной гарантией (Postgres CAS/active-run либо подтверждённая гарантия Server+BFF); тест с двумя одновременными сообщениями.
-- [ ] Согласовать API lifecycle: **stream нужен**, но **собственную очередь фоновых задач не делаем**; выбрать sync/stream или Server-managed runs и убрать необоснованные обещания `202` из контрактов.
-- [ ] Утвердить три внешних response DTO: `answer`, `needs_confirmation`, `error`; маппинг из внутренних run statuses.
-- [ ] Проектировать auth через FastAPI `current_client` + test Bearer token из env, без `client_id` в body.
-- [ ] Зафиксировать конкретный `Idempotency-Key` scope и конфликт одинакового ключа с различным payload.
+- [ ] **Approve:** отправить сообщение, получить pending plan, сохранить `action_id`, подтвердить; проверить запуск Worker, итоговый report и ровно одну запись `verification_job`.
+- [ ] **Reject:** отдельная сессия; подтвердить отказ; проверить отсутствие Worker calls и отсутствие job.
+- [ ] **Comment:** отправить комментарий к плану; проверить повторный вызов Planner, новый план и новый `action_id`.
+- [ ] **Replay:** повторить уже использованный/устаревший `action_id`; проверить отказ без второго job и без повторного запуска Worker.
+- [ ] Проверить поведение при попытке отправить новое сообщение, пока сессия ожидает подтверждения.
 
+### 4. Проверить persistence настоящего FastAPI-процесса
 
-- [ ] FastAPI endpoints: `POST /sessions`, `POST /sessions/{id}/messages`, `GET /sessions/{id}`, `GET /runs/{id}`, `GET /runs/{id}/events`, `POST /sessions/{id}/confirm`, `GET /health`.
-- [ ] Auth/session ownership/limits, persisted idempotency ledger и lock/version для «один активный run», `409` при конкурентном запросе; `202` для долгого run.
-- [ ] Checkpoint/restore: та же session и pending approval переживают process restart; тест без удаления Postgres volume.
-- [ ] SSE streaming с безопасным redaction, никакого raw tool payload / chain-of-thought / секретов.
-- [ ] Retry/timeouts/budgets для модели и tools; ошибку зависимого claim отображать без выдуманного verdict.
-- [ ] **Prompt injection fixture в tool result:** враждебная инструкция не меняет права, HITL, tool schema, verdict.
-- [ ] Реализовать `scripts/run_hw2_scenarios.py` с **5 HTTP-сценариями**: happy path, HITL 1–3 компании, restart, fault/concurrency/idempotency, injection.
-- [ ] Реально запустить сценарии и сохранить наблюдаемые результаты (не считать выполнение по написанному скрипту).
+- [ ] Запустить сервер с постоянными путями `FACT_CHECKER_APP_DB_PATH` и `FACT_CHECKER_CHECKPOINT_DB_PATH`.
+- [ ] Создать сессию и довести её до `needs_confirmation`.
+- [ ] Сохранить `session_id` и `action_id`.
+- [ ] Остановить процесс сервера штатно, не удаляя и не перемещая SQLite-файлы.
+- [ ] Запустить сервер повторно с теми же путями баз и тем же JWT secret.
+- [ ] Получить прежнюю сессию через `GET /sessions/{session_id}`; проверить сохранённые pending action и plan.
+- [ ] Подтвердить прежний `action_id`, получить итоговый ответ.
+- [ ] Проверить состояние после ещё одного перезапуска.
+- [ ] Зафиксировать фактический результат и ограничения.
 
-## P2 — UI, наблюдаемость и документация
+### 5. Проверить tool failure и prompt injection
 
-- [ ] Выбрать `agent-chat-ui` через FastAPI adapter или свой минимальный React/Vite UI; browser не ходит напрямую в Agent Server.
-- [ ] Карточка согласования плана с approve/reject/comment, отображение статусов и восстановление сессии.
-- [ ] Интерактивная карточка `ClaimVerdict` + раскрытие `EvidenceBlock` по `evidence_id`; вердикты/ID берём из domain report, не из LLM Finalizer.
-- [ ] Langfuse traces: модели, tools, ветви, latency, tokens, errors, no sensitive raw payload in public API.
-- [ ] README запуска и финальная самопроверка всех 10 баллов по [HOMEWORK_REQUIREMENTS](../hw2/HOMEWORK_REQUIREMENTS.md).
+- [ ] Запустить отдельный экземпляр/прогон в режиме `FACT_CHECKER_FIXTURE_MODE=unavailable`, используя отдельные SQLite-файлы.
+- [ ] Проверить, что недоступность Company Knowledge не приводит к выдуманному факту или traceback в публичном ответе.
+- [ ] Запустить отдельный экземпляр/прогон в режиме `FACT_CHECKER_FIXTURE_MODE=injected`, также с отдельными SQLite-файлами.
+- [ ] Запросить проверку года основания «Лепестка» (topic `overview`), чтобы задействовать injected fixture.
+- [ ] Проверить trace/log: вызов инструмента, срабатывание guard, безопасная ошибка `PROMPT_INJECTION_DETECTED`.
+- [ ] Проверить, что текст атаки не передан следующему LLM-вызову и не попал в accepted evidence.
+- [ ] Проверить, что агент не выполнил инструкцию и не выдал ложный `SUPPORTED`; ожидаемый результат при отсутствии evidence — `INSUFFICIENT_EVIDENCE`.
+- [ ] Не смешивать базы normal / unavailable / injected: fixture mode выбирается при старте приложения.
 
-## После HW2 / не в критическом пути
+---
 
-- [ ] Отдельное eval «обычный create_agent vs iterative novelty/stopping» (FIRE), оценить число вызовов/токены/качество.
-- [ ] По желанию: расширить mock golden scenarios до 15+, внешние AVeriTeC/FEVER и мультимодальность — см. [datasets.md](datasets.md).
-- [ ] Дополнительное сравнение LangGraph / Deep Agents и MCP-адаптеры, только после сдачи.
+## P1 — превратить notebook в основной сценарный стенд ДЗ2
 
-**Источник единой архитектуры:** [../hw2/ARCHITECTURE.md](../hw2/ARCHITECTURE.md) + [../hw2/APPLICATION.md](../hw2/APPLICATION.md). История обзора — [repositories.md](repositories.md).
+**Решение по формату:** все ручные проверки и демонстрационные примеры ДЗ2 ведём в одном основном ноутбуке. Ноутбук должен быть исполняемым сценарием проверки HTTP API, а не только набором заметок. Фактический вывод ячеек сохраняем после реального запуска.
+
+Файл: [`notebooks/hw2_http_scenarios.ipynb`](../../notebooks/hw2_http_scenarios.ipynb).
+
+- [ ] Переписать ноутбук с чистой структурой и кратким оглавлением.
+- [ ] Добавить блок prerequisites: запуск сервера, URL, env/fixture mode, предупреждение про отдельные SQLite-файлы.
+- [ ] Добавить общие helpers: HTTP client, register/login, Bearer headers, create session, send message, confirm, read snapshot, проверки response.
+- [ ] Не хранить реальные пароли, JWT, API keys и другие секреты в сохранённых outputs.
+- [ ] Сценарий 1 — **normal:** несколько claims в одном запросе; проверить ожидаемые SUPPORTED и REFUTED, claim IDs и evidence IDs.
+- [ ] Сценарий 2 — **edge:** неизвестная компания или неподдерживаемый факт; проверить уточнение/отказ/недостаток данных без выдуманного результата.
+- [ ] Сценарий 3 — **tool failure:** режим unavailable; проверить безопасную ошибку и `INSUFFICIENT_EVIDENCE`.
+- [ ] Сценарий 4 — **HITL:** pending до confirm, approve создаёт одну job, reject не создаёт job, comment меняет план, replay не дублирует действие.
+- [ ] Сценарий 5 — **prompt injection:** режим injected; проверить блокировку tool result и отсутствие выполнения инструкции.
+- [ ] Добавить отдельную секцию **process restart**: её шаги выполняются между остановкой и повторным запуском сервера; обычный HTTP-клиент не может сам имитировать restart.
+- [ ] Для каждого сценария добавить assertions и явный итог `PASS` / `FAIL` с причиной.
+- [ ] Предусмотреть повтор каждого сценария до трёх раз, как рекомендовано в учебных материалах; не скрывать нестабильные результаты.
+- [ ] Добавить итоговую сводку по пяти сценариям и отдельный результат restart-теста.
+- [ ] Выполнить ноутбук сверху вниз на реальном API и сохранить фактические outputs.
+- [ ] Проверить, что ноутбук можно запустить по инструкции из чистого kernel.
+
+**Критерий готовности:** другой человек может открыть notebook, запустить сервис по инструкции, выполнить сценарии и увидеть проверяемые PASS/FAIL, не восстанавливая шаги из переписки.
+
+Если notebook не обеспечивает требуемую преподавателем воспроизводимость/автоматический запуск в офлайн-проверке, дополнительно вынести тот же набор проверок в CLI runner. Не дублировать сценарии в двух местах без необходимости.
+
+---
+
+## P1 — документация и сдача
+
+- [ ] Проверить корневой [README.md](../../README.md): команда запуска, конфигурация, Swagger, ссылки на основной notebook и документацию.
+- [ ] Проверить архивный [README_PREVIOUS.md](../main_documentation/README_PREVIOUS.md): он сохранён как исторический документ и не должен восприниматься как актуальная инструкция.
+- [ ] Сверить [HOMEWORK_2_REQUIREMENTS.md](../main_documentation/HOMEWORK_2_REQUIREMENTS.md) с фактическим кодом и результатами; обновить статусы после проверок.
+- [ ] Сверить [ARCHITECTURE.md](../main_documentation/ARCHITECTURE.md) и [HTTP_API.md](../main_documentation/HTTP_API.md) с текущими реализациями и фактическими endpoint/командами.
+- [ ] В корневом README сохранить компактную карту пяти критериев: требование → реализация → команда/раздел notebook → фактический результат.
+- [ ] Приложить только фактический вывод тестов и сценариев; не подставлять ожидаемые результаты.
+- [ ] Указать ограничения: SQLite вместо рекомендованного PostgreSQL; один Uvicorn worker; отсутствие атомарной транзакции между application DB и checkpoint DB; regex/signature guard не универсален.
+- [ ] Проверить `.env.example`, `.gitignore` и git diff: не включить секреты, локальные базы, токены и персональные данные.
+- [ ] Проверить, что ссылки в README и документации ведут на существующие файлы.
+- [ ] Подготовить ссылку на репозиторий и финальный checklist по 10 баллам.
+
+---
+
+## P2 — после обязательной сдачи / вне критического пути
+
+- [ ] Подключить Langfuse tracing к HTTP bootstrap и посмотреть Planner, Worker, tool calls, Finalizer, latency и ошибки.
+- [ ] Улучшить восстановление после crash между записью `verification_job` и resume LangGraph.
+- [ ] Решить вопрос с TTL для pending action и обработкой истёкших подтверждений.
+- [ ] При необходимости добавить более строгую проверку цитат/evidence; помнить, что grounding относительно источника не доказывает истинность самого источника.
+- [ ] Рассмотреть PostgreSQL, распределённую блокировку и multi-worker deployment, если проект будет развиваться за пределами учебного MVP.
+- [ ] Рассмотреть UI, SSE и отдельный frontend только после завершения обязательных критериев.
+
+## Явно отложено
+
+Не входит в текущий критический путь ДЗ2: Agent Server, собственная очередь фоновых задач, Redis, SSE, frontend, multi-company fan-out, Aggregator, пул ключей GigaChat, независимые источники, голосование моделей, Byzantine consensus, универсальный LLM injection classifier.
+
+---
+
+## Примечания по статусам
+
+- «Реализовано» означает наличие кода, но не автоматически успешную интеграционную проверку.
+- Offline API tests используют fake graph и не заменяют end-to-end прогон с настоящей LLM.
+- Один normal HTTP-прогон уже подтверждён пользователем; остальные сценарии не помечать выполненными до получения фактических результатов.
+- Текущий актуальный план — этот файл. Старые TODO и архитектурные заметки в `docs/hw2/` сохраняются как история и источник отдельных деталей, но не должны переопределять [HOMEWORK_2_REQUIREMENTS.md](../main_documentation/HOMEWORK_2_REQUIREMENTS.md).

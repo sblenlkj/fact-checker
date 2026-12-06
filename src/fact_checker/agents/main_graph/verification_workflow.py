@@ -19,7 +19,6 @@ from typing_extensions import NotRequired, TypedDict
 from fact_checker.agents.planner.contracts import QueryPlan
 from fact_checker.agents.planner.query_planner import make_query_plan
 from fact_checker.agents.presentation_finalizer.agent import make_report_view
-from fact_checker.agents.presentation_finalizer.contracts import ReportView
 from fact_checker.agents.simple_fact_checker.agent.context import CompanyContext
 from fact_checker.agents.simple_fact_checker.graph.contracts import (
     CompanyResult,
@@ -42,16 +41,16 @@ class ApprovalDecision(BaseModel):
 
 class VerificationWorkflowState(TypedDict):
     original_text: str
-    plan: NotRequired[QueryPlan]
+    plan: NotRequired[dict[str, Any]]
     feedback: NotRequired[str | None]
     review_count: NotRequired[int]
     action_id: NotRequired[str]
     plan_hash: NotRequired[str]
     decision: NotRequired[str]
     worker_messages: NotRequired[list[Any]]
-    company_result: NotRequired[CompanyResult | None]
+    company_result: NotRequired[dict[str, Any] | None]
     final_report: NotRequired[CompanyResult | None]
-    report_view: NotRequired[ReportView | None]
+    report_view: NotRequired[dict[str, Any] | None]
     run_status: NotRequired[str]
 
 
@@ -111,7 +110,7 @@ def create_verification_workflow(
             config=config,
         )
         return {
-            "plan": plan,
+            "plan": plan.model_dump(mode="json"),
             "action_id": "action_" + uuid4().hex,
             "plan_hash": _plan_hash(plan),
             "company_result": None,
@@ -180,7 +179,7 @@ def create_verification_workflow(
             messages = []
         return {
             "worker_messages": messages,
-            "company_result": result,
+            "company_result": result.model_dump(mode="json"),
             "run_status": "retrieved",
         }
 
@@ -192,8 +191,8 @@ def create_verification_workflow(
             model, report, _as_plan(state), app.companies, config=config
         )
         return {
-            "final_report": report,
-            "report_view": view,
+            "final_report": report.model_dump(mode="json"),
+            "report_view": view.model_dump(mode="json"),
             "run_status": "completed",
         }
 
