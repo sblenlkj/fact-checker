@@ -1,6 +1,6 @@
 # Архитектура Fact Checker
 
-Актуальный обзор реализации ДЗ2 на 6 декабря 2026 г. Источник истины — код в `src/fact_checker/`. Документ описывает реализованную систему, а не планы дальнейшего развития. Требования сдачи: [HOMEWORK_2_REQUIREMENTS.md](HOMEWORK_2_REQUIREMENTS.md).
+Актуальный обзор реализации ДЗ2 на 12 декабря 2026 г. Источник истины — код в `src/fact_checker/`. Документ описывает реализованную систему, а не планы дальнейшего развития. Требования сдачи: [HOMEWORK_2_REQUIREMENTS.md](HOMEWORK_2_REQUIREMENTS.md).
 
 ## 1. Назначение и границы
 
@@ -156,7 +156,7 @@ self.graph.invoke(
 )
 ```
 
-invoke передаёт original_text; resume сериализует Confirmation в payload без None; get_state читает StateSnapshot, проверяет наличие interrupt в tasks и формирует SessionState. Пустое состояние означает created; awaiting_confirmation с interrupt — needs_confirmation; отсутствие ожидаемого interrupt — error; остальные run_status сейчас отображаются в answer. final_report и report_view становятся report и view. Pydantic TypeAdapter сериализует и валидирует результат. Внутренние worker_messages наружу не выдаются.
+invoke передаёт original_text; resume сериализует Confirmation в payload без None; get_state читает StateSnapshot, проверяет наличие interrupt в tasks и формирует SessionState. Пустое состояние означает created; awaiting_confirmation с interrupt — needs_confirmation; отсутствие ожидаемого interrupt — error; остальные run_status сейчас отображаются в answer. final_report и report_view становятся report и view; direct_response становится message. Pydantic TypeAdapter сериализует и валидирует результат. Внутренние worker_messages наружу не выдаются.
 
 Именно здесь session_id превращается в thread_id. Это позволяет SessionService не знать про Command, RunnableConfig и StateSnapshot.
 
@@ -166,8 +166,9 @@ invoke передаёт original_text; resume сериализует Confirmatio
 
 ```mermaid
 flowchart TD
-    S([START]) --> P[query_planner]
-    P --> H[review_plan: interrupt]
+    S([START]) --> P[query_router]
+    P -->|verification| H[review_plan: interrupt]
+    P -->|direct_response| E([END])
     H -->|comment| P
     H -->|reject| E([END])
     H -->|approve| W[company_worker]
@@ -177,14 +178,14 @@ flowchart TD
 
 | Узел | Реализация и роль |
 |---|---|
-| query_planner | planner/query_planner.py: один structured LLM call без инструментов, атомарные claims, claim_id, verification_question, QueryPlan для Лепестка |
+| query_router | planner/query_planner.py: один structured LLM call без инструментов; RouterResult содержит VerificationAction с QueryPlan либо DirectResponse с message. Условное ребро направляет только verification в HITL. |
 | review_plan | interrupt с планом, action_id, plan_hash; валидация решения, максимум три раунда review |
 | company_worker | вложенный worker graph с CompanyTask и CompanyContext; при исключении возвращает недостаточно данных |
 | presentation_finalizer | принимает CompanyResult напрямую, сохраняет его как final_report и формирует ReportView |
 
 Отдельная вершина Aggregator удалена из однофирменного графа. Проверки company_id, покрытия claims, уникальности и ссылочной целостности evidence выполняются на границе worker; порядок claims восстанавливается по плану. AggregatedReport и aggregator.py сохранены для legacy workflow. HTTP report теперь содержит company_id, claims, evidence вместо results и evidence_registry.
 
-Planner создаёт новый action_id и SHA-256 plan_hash при каждом пересмотре. Комментарий возвращает управление planner. Reject завершает граф без worker. Approve запускает worker. Состояние VerificationWorkflowState хранит исходный текст, план, feedback, review_count, action_id, plan_hash, decision, worker_messages, company_result, final_report, report_view, run_status. Новый запрос после completed/rejected сбрасывает предыдущий результат.
+Router создаёт новый action_id и SHA-256 plan_hash только для verification. Комментарий возвращает управление router, который заново выбирает действие. Reject завершает граф без worker. Approve запускает worker. Состояние VerificationWorkflowState хранит исходный текст, router_action, direct_response, план, feedback, review_count, action_id, plan_hash, decision, worker_messages, company_result, final_report, report_view, run_status. При каждом новом результате Router сбрасывает данные предыдущей ветки. DirectResponse завершается со статусом completed без action, плана и отчёта; Worker и Finalizer не запускаются. Старый многокомпанейный workflow не изменён.
 
 ### Company Worker: вложенный граф и агент
 

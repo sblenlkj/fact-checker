@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from typing_extensions import NotRequired, TypedDict
 
 from fact_checker.agents.planner.contracts import QueryPlan
-from fact_checker.agents.planner.query_planner import make_query_plan
+from fact_checker.agents.planner.query_planner import route_query
 from fact_checker.agents.presentation_finalizer.agent import make_report_view
 from fact_checker.agents.simple_fact_checker.agent.context import CompanyContext
 from fact_checker.agents.simple_fact_checker.graph.contracts import (
@@ -39,14 +39,19 @@ class ApprovalDecision(BaseModel):
     comment: str | None = None
 
 
-class VerificationWorkflowState(TypedDict):
+class VerificationInput(TypedDict):
     original_text: str
-    plan: NotRequired[dict[str, Any]]
+
+
+class VerificationWorkflowState(VerificationInput):
+    router_action: NotRequired[Literal["verification", "direct_response"]]
+    direct_response: NotRequired[str | None]
+    plan: NotRequired[dict[str, Any] | None]
     feedback: NotRequired[str | None]
     review_count: NotRequired[int]
-    action_id: NotRequired[str]
-    plan_hash: NotRequired[str]
-    decision: NotRequired[str]
+    action_id: NotRequired[str | None]
+    plan_hash: NotRequired[str | None]
+    decision: NotRequired[str | None]
     worker_messages: NotRequired[list[Any]]
     company_result: NotRequired[dict[str, Any] | None]
     final_report: NotRequired[CompanyResult | None]
@@ -97,30 +102,53 @@ def create_verification_workflow(
         model, app
     )
 
-    def query_planner(
+    def query_router(
         state: VerificationWorkflowState, config: RunnableConfig
     ) -> dict:
-        fresh_request = state.get("run_status") in {"completed", "rejected"}
-        feedback = None if fresh_request else state.get("feedback")
-        plan = make_query_plan(
+        is_replanning = state.get("run_status") == "replanning"
+        result = route_query(
             model,
-            app.companies,
             user_text=state["original_text"],
-            feedback=feedback,
+            feedback=state.get("feedback") if is_replanning else None,
             config=config,
         )
-        return {
-            "plan": plan.model_dump(mode="json"),
-            "action_id": "action_" + uuid4().hex,
-            "plan_hash": _plan_hash(plan),
+        # A new route must not expose data or approval from the previous turn.
+        updates = {
+            "router_action": result.type,
+            "direct_response": None,
+            "plan": None,
+            "action_id": None,
+            "plan_hash": None,
+            "decision": None,
             "company_result": None,
             "final_report": None,
             "report_view": None,
             "worker_messages": [],
-            "run_status": "awaiting_confirmation",
-            "review_count": 1 if fresh_request else state.get("review_count", 0) + 1,
+            "review_count": 0,
             "feedback": None,
         }
+        if result.type == "direct_response":
+            return {
+                **updates,
+                "direct_response": result.message,
+                "run_status": "completed",
+            }
+
+        plan = result.plan
+        assert plan is not None
+        return {
+            **updates,
+            "plan": plan.model_dump(mode="json"),
+            "action_id": "action_" + uuid4().hex,
+            "plan_hash": _plan_hash(plan),
+            "run_status": "awaiting_confirmation",
+            "review_count": state.get("review_count", 0) + 1 if is_replanning else 1,
+        }
+
+    def route_action(
+        state: VerificationWorkflowState,
+    ) -> Literal["review_plan", "__end__"]:
+        return "review_plan" if state["router_action"] == "verification" else END
 
     def review_plan(state: VerificationWorkflowState) -> dict:
         plan = _as_plan(state)
@@ -153,9 +181,9 @@ def create_verification_workflow(
 
     def route_decision(
         state: VerificationWorkflowState,
-    ) -> Literal["query_planner", "company_worker", "__end__"]:
+    ) -> Literal["query_router", "company_worker", "__end__"]:
         if state["decision"] == "comment":
-            return "query_planner"
+            return "query_router"
         if state["decision"] == "reject":
             return END
         return "company_worker"
@@ -196,19 +224,24 @@ def create_verification_workflow(
             "run_status": "completed",
         }
 
-    builder = StateGraph(VerificationWorkflowState)
-    builder.add_node("query_planner", query_planner)
+    builder = StateGraph(
+        VerificationWorkflowState,
+        input_schema=VerificationInput,
+    )
+    builder.add_node("query_router", query_router)
     builder.add_node("review_plan", review_plan)
     builder.add_node("company_worker", company_worker)
     builder.add_node("presentation_finalizer", presentation_finalizer)
 
-    builder.add_edge(START, "query_planner")
-    builder.add_edge("query_planner", "review_plan")
+    builder.add_edge(START, "query_router")
+    builder.add_conditional_edges(
+        "query_router", route_action, {"review_plan": "review_plan", END: END}
+    )
     builder.add_conditional_edges(
         "review_plan",
         route_decision,
         {
-            "query_planner": "query_planner",
+            "query_router": "query_router",
             "company_worker": "company_worker",
             END: END,
         },

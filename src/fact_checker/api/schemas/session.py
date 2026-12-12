@@ -26,4 +26,5 @@ class SessionResponse(BaseModel):
     action: dict[str, Any] | None = None
     report: dict[str, Any] | None = None
     view: dict[str, Any] | None = None
+    message: str | None = None
     error: str | None = None

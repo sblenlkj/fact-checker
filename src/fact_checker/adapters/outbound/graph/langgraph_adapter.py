@@ -13,7 +13,11 @@ class LangGraphAdapter:
 
     @staticmethod
     def _config(session_id: str) -> dict:
-        return {"configurable": {"thread_id": session_id}}
+        return {
+            "configurable": {"thread_id": session_id},
+            # Correlate invoke/resume traces with the HTTP session in Langfuse.
+            "metadata": {"langfuse_session_id": session_id},
+        }
 
     def invoke(self, session_id: str, text: str) -> None:
         self.graph.invoke({"original_text": text}, config=self._config(session_id))
@@ -37,7 +41,11 @@ class LangGraphAdapter:
                 result["action"] = {key: values.get(key) for key in ("action_id", "plan_hash", "plan")}
             else:
                 result.update(status="error", error="Expected pending confirmation is missing")
-        for source, target in (("final_report", "report"), ("report_view", "view")):
+        for source, target in (
+            ("final_report", "report"),
+            ("report_view", "view"),
+            ("direct_response", "message"),
+        ):
             if values.get(source) is not None:
                 result[target] = values[source]
         return TypeAdapter(SessionState).validate_python(

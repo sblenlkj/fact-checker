@@ -21,6 +21,7 @@ class SessionState(TypedDict):
     action: NotRequired[PendingAction]
     report: NotRequired[dict[str, Any]]
     view: NotRequired[dict[str, Any]]
+    message: NotRequired[str]
     error: NotRequired[str]
 
 

@@ -48,8 +48,9 @@ POST /auth/login принимает application/x-www-form-urlencoded, не JSON
 flowchart TD
  A[POST /sessions] --> B[created]
  B --> C[POST /messages]
- C --> D[Query Planner]
- D --> H[interrupt: needs_confirmation]
+ C --> D[Query Router]
+ D -->|verification| H[interrupt: needs_confirmation]
+ D -->|direct_response| X[answer / completed / message]
  H -->|comment| D
  H -->|approve| W[Company Worker]
  H -->|reject| R[answer / rejected]
@@ -73,11 +74,12 @@ flowchart TD
   "action":null,
   "report":null,
   "view":null,
+  "message":null,
   "error":null
 }
 ```
 
-status — клиентское состояние: created, needs_confirmation, answer, error. run_status — внутренний статус workflow. action — ожидающий план с action_id и plan_hash; report — CompanyResult; view — ReportView; error — ошибка состояния. Не является полной историей диалога.
+status — клиентское состояние: created, needs_confirmation, answer, error. run_status — внутренний статус workflow. action — ожидающий план с action_id и plan_hash; report — CompanyResult; view — ReportView; message — прямой ответ Router (без отчёта); error — ошибка состояния. Не является полной историей диалога.
 
 ### POST /sessions/{session_id}/messages
 
@@ -85,7 +87,25 @@ status — клиентское состояние: created, needs_confirmation,
 {"text":"Проверь два утверждения: компания «Лепесток» основана в 2021 году. Генеральный директор компании — Петров Пётр Петрович."}
 ```
 
-text: 1–10000 символов. SessionService проверяет владельца, блокирует параллельные изменения и вызывает GraphPort.invoke. LangGraphAdapter передаёт original_text и configurable.thread_id=session_id. Planner формирует QueryPlan; review_plan вызывает interrupt(). Ответ содержит status=needs_confirmation, run_status=awaiting_confirmation, action={action_id, plan_hash, plan}. Worker ещё не запускается. Новый message до разрешения pending возвращает 409.
+text: 1–10000 символов. SessionService проверяет владельца, блокирует параллельные изменения и вызывает GraphPort.invoke. LangGraphAdapter передаёт original_text и configurable.thread_id=session_id. Router выбирает действие:
+
+- verification: формирует QueryPlan; review_plan вызывает interrupt(). Ответ содержит status=needs_confirmation, run_status=awaiting_confirmation, action={action_id, plan_hash, plan}. Worker ещё не запускается. Новый message до разрешения pending возвращает 409.
+- direct_response: для запроса вне области или требующего уточнения граф завершает обработку без interrupt, Worker и Finalizer. Ответ: status=answer, run_status=completed, message содержит текст; action, report, view равны null. Подтверждать нечего, вызов /confirm вернёт 409, новый message разрешён.
+
+Пример ожидаемой структуры для вопроса «Какая сегодня погода?» (текст ответа LLM может отличаться):
+
+```json
+{
+  "session_id": "<session_id>",
+  "status": "answer",
+  "run_status": "completed",
+  "action": null,
+  "report": null,
+  "view": null,
+  "message": "Я проверяю факты только о компании «Лепесток».",
+  "error": null
+}
+```
 
 ### POST /sessions/{session_id}/confirm
 
@@ -97,7 +117,7 @@ decision: approve, reject, comment. action_id обязателен и долже
 
 - approve: создаёт verification_job с уникальным action_id, возобновляет граф через Command(resume=...), запускает Worker и Finalizer. Возвращает answer/completed, report и view.
 - reject: завершает граф без Worker и job; answer/rejected, отчёт отсутствует.
-- comment: возвращает управление Planner, формирует новый план и новый action_id; needs_confirmation. Максимум три раунда review, включая первоначальный.
+- comment: возвращает управление Router; формирует новый план и новый action_id (needs_confirmation) либо завершает обработку прямым ответом (answer/completed с message). Максимум три раунда review, включая первоначальный.
 
 Повторное подтверждение завершённого действия или устаревший action_id возвращает 409. LangGraph при resume повторно исполняет прерванный узел, а не весь граф с начала.
 

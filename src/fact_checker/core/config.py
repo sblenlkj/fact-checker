@@ -40,6 +40,15 @@ class OllamaSettings(_EnvSettings):
     temperature: float = 0.0
 
 
+class OpenRouterSettings(_EnvSettings):
+    model_config = SettingsConfigDict(env_prefix="OPENROUTER_")
+
+    api_key: SecretStr
+    model: str
+    base_url: str = "https://openrouter.ai/api/v1"
+    temperature: float = 0.0
+
+
 class LangfuseSettings(_EnvSettings):
     model_config = SettingsConfigDict(env_prefix="LANGFUSE_")
 
@@ -54,7 +63,7 @@ class TavilySettings(_EnvSettings):
     api_key: SecretStr
 
 
-LLMSettings = GigaChatSettings | OllamaSettings
+LLMSettings = GigaChatSettings | OllamaSettings | OpenRouterSettings
 EmbeddingsSettings = GigaChatSettings
 TracingSettings = LangfuseSettings
 InternetSearchSettings = TavilySettings
@@ -67,7 +76,7 @@ class Settings(_EnvSettings):
     or deserialized as nested AppSettings fields.
     """
 
-    llm_kind: Literal["gigachat", "ollama"] = "gigachat"
+    llm_kind: Literal["gigachat", "ollama", "openrouter"] = "gigachat"
 
     embeddings_enabled: bool = False
     embeddings_kind: Literal["gigachat"] | None = None
@@ -90,6 +99,8 @@ class Settings(_EnvSettings):
             self._llm_settings = GigaChatSettings() # type: ignore
         elif self.llm_kind == "ollama":
             self._llm_settings = OllamaSettings() # type: ignore
+        elif self.llm_kind == "openrouter":
+            self._llm_settings = OpenRouterSettings() # type: ignore
         else:
             raise ValueError(f"Unsupported LLM kind: {self.llm_kind}")
 

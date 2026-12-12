@@ -1,6 +1,8 @@
 """Planner output contracts for legacy and single-company workflows."""
 
-from pydantic import BaseModel, Field, model_validator
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from fact_checker.capabilities.companies_catalog import DEFAULT_COMPANY_ID
 from fact_checker.agents.simple_fact_checker.graph.contracts import CompanyTask
@@ -39,4 +41,26 @@ class QueryPlan(BaseModel):
         claim_ids = [claim.claim_id for claim in task.claims]
         if len(claim_ids) != len(set(claim_ids)):
             raise ValueError("claim_id must be unique within a plan")
+        return self
+
+
+
+class RouterResult(BaseModel):
+    """Exactly one route, using a provider-friendly flat output schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["verification", "direct_response"]
+    plan: QueryPlan | None = None
+    message: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ] | None = None
+
+    @model_validator(mode="after")
+    def validate_action(self) -> "RouterResult":
+        if self.type == "verification":
+            if self.plan is None or self.message is not None:
+                raise ValueError("verification requires plan and no message")
+        elif self.message is None or self.plan is not None:
+            raise ValueError("direct_response requires message and no plan")
         return self

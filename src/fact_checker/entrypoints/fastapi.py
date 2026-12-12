@@ -31,11 +31,12 @@ def create_graph(
 
     from fact_checker.adapters.outbound.llm.gigachat import create_gigachat_chat_model
     from fact_checker.adapters.outbound.llm.ollama import create_ollama_chat_model
+    from fact_checker.adapters.outbound.llm.openrouter import create_openrouter_chat_model
     from fact_checker.agents.main_graph.verification_workflow import (
         create_verification_workflow,
     )
     from fact_checker.capabilities.bootstrap import create_app
-    from fact_checker.core.config import GigaChatSettings, OllamaSettings, get_settings
+    from fact_checker.core.config import GigaChatSettings, OllamaSettings, OpenRouterSettings, get_settings
 
     settings = get_settings()
     llm_settings = settings.llm_settings
@@ -43,6 +44,8 @@ def create_graph(
         model = create_gigachat_chat_model(llm_settings)
     elif isinstance(llm_settings, OllamaSettings):
         model = create_ollama_chat_model(llm_settings)
+    elif isinstance(llm_settings, OpenRouterSettings):
+        model = create_openrouter_chat_model(llm_settings)
     else:
         raise TypeError("Unsupported LLM provider")
 

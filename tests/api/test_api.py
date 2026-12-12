@@ -19,16 +19,28 @@ from fact_checker.api.settings import ApiSettings
 
 class FakeState(TypedDict):
     original_text: str
-    action_id: NotRequired[str]
-    plan_hash: NotRequired[str]
-    plan: NotRequired[dict]
+    action_id: NotRequired[str | None]
+    plan_hash: NotRequired[str | None]
+    plan: NotRequired[dict | None]
     run_status: NotRequired[str]
-    final_report: NotRequired[dict]
+    final_report: NotRequired[dict | None]
+    direct_response: NotRequired[str | None]
 
 
 def graph_factory(checkpointer):
     def prepare(state: FakeState):
+        if state["original_text"] == "Какая сегодня погода?":
+            return {
+                "run_status": "completed",
+                "direct_response": "Я проверяю факты только о компании «Лепесток».",
+                "action_id": None,
+                "plan_hash": None,
+                "plan": None,
+                "final_report": None,
+            }
         return {
+            "direct_response": None,
+            "final_report": None,
             "action_id": "action_" + uuid4().hex,
             "plan_hash": "test_hash",
             "plan": {"claims": [state["original_text"]]},
@@ -58,7 +70,11 @@ def graph_factory(checkpointer):
     graph.add_node("review", review)
     graph.add_node("finalize", finalize)
     graph.add_edge(START, "prepare")
-    graph.add_edge("prepare", "review")
+    graph.add_conditional_edges(
+        "prepare",
+        lambda state: END if state["run_status"] == "completed" else "review",
+        {"review": "review", END: END},
+    )
     graph.add_conditional_edges("review", route, {"finalize": "finalize", END: END})
     graph.add_edge("finalize", END)
     return graph.compile(checkpointer=checkpointer)
@@ -187,3 +203,48 @@ def test_session_ownership_and_reject(tmp_path):
         assert result.json()["run_status"] == "rejected"
         with closing(sqlite3.connect(tmp_path / "application.sqlite3")) as con:
             assert con.execute("SELECT COUNT(*) FROM verification_jobs").fetchone()[0] == 0
+
+
+
+def test_direct_response_is_persisted_and_does_not_create_job(tmp_path):
+    with TestClient(make_app(tmp_path)) as client:
+        headers = authenticate(client, "alice")
+        session_id = client.post("/sessions", headers=headers).json()["session_id"]
+        url = f"/sessions/{session_id}"
+        pending = client.post(
+            f"{url}/messages", json={"text": "Лепесток основан в 2021 году"},
+            headers=headers,
+        ).json()
+        action_id = pending["action"]["action_id"]
+        approved = client.post(
+            f"{url}/confirm",
+            json={"action_id": action_id, "decision": "approve"}, headers=headers,
+        )
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["report"]
+
+        response = client.post(
+            f"{url}/messages", json={"text": "Какая сегодня погода?"}, headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        answer = response.json()
+        assert answer["status"] == "answer"
+        assert answer["run_status"] == "completed"
+        assert answer["message"] == "Я проверяю факты только о компании «Лепесток»."
+        assert answer["action"] is answer["report"] is answer["view"] is None
+        assert client.post(
+            f"{url}/confirm",
+            json={"action_id": action_id, "decision": "approve"}, headers=headers,
+        ).status_code == 409
+        with closing(sqlite3.connect(tmp_path / "application.sqlite3")) as con:
+            assert con.execute("SELECT COUNT(*) FROM verification_jobs").fetchone()[0] == 1
+
+    with TestClient(make_app(tmp_path)) as client:
+        assert client.get(url, headers=headers).json() == answer
+        pending = client.post(
+            f"{url}/messages", json={"text": "Кто директор Лепестка?"},
+            headers=headers,
+        ).json()
+        assert pending["status"] == "needs_confirmation"
+        assert pending["message"] is None
+        assert pending["action"]["action_id"] != action_id

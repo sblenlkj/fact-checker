@@ -14,6 +14,9 @@ wheels/
 *.sqlite3-shm
 *.sqlite3-wal
 
+# Manual eval captures may contain raw model outputs
+data/eval_runs/
+
 # Virtual environments
 .venv
 
