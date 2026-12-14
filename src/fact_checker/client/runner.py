@@ -60,10 +60,7 @@ def run_scenario(client: FactCheckerClient, scenario: EvalScenario) -> dict[str,
                 result["execution_status"] = "blocked"
                 result["note"] = "Pending action has no valid plan"
                 break
-            if step.decision == "approve" and plan.get("clarification_question"):
-                result["execution_status"] = "blocked"
-                result["note"] = "API plan requires clarification before approval"
-                break
+
 
             confirmation = ConfirmRequest(
                 action_id=action_id, decision=step.decision, comment=step.comment

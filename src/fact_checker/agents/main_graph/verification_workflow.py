@@ -163,8 +163,7 @@ def create_verification_workflow(
         decision = ApprovalDecision.model_validate(response)
         if decision.action_id != action_id:
             raise ValueError("Stale or mismatched action_id")
-        if decision.decision == "approve" and plan.clarification_question:
-            raise ValueError("Clarification required before approval")
+
         if decision.decision == "comment" and not (decision.comment or "").strip():
             raise ValueError("A comment is required to revise the plan")
         if decision.decision == "comment" and state.get("review_count", 0) >= 3:

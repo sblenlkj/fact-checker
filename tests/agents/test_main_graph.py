@@ -121,7 +121,7 @@ class FakeWorker:
             evidence_id=f"ev_{task.company_id}",
             source="get_company_info",
             title=task.company_id,
-            summary="Вымышленные данные",
+            data={"content": "Вымышленные данные"},
         )
         return {"company_result": CompanyResult(
             company_id=task.company_id,
@@ -245,7 +245,7 @@ def test_bad_presentation_uses_deterministic_fallback():
 def test_aggregator_rejects_cross_company_evidence_and_duplicate_results():
     plan = plan_for(2)
     evidence = EvidenceBlock(
-        evidence_id="e1", source="tool", title="Source", summary="Data"
+        evidence_id="e1", source="tool", title="Source", data={"content": "Data"}
     )
     invalid = CompanyResult(
         company_id="lepestok", evidence=[evidence],

@@ -66,7 +66,6 @@ def collect_evidence(
             evidence_id=evidence_id,
             source=name,
             title=f"{name}: {company_id}",
-            summary=canonical[:800],
             data=payload,
         )
     # A security rejection invalidates the retrieval result as a whole;

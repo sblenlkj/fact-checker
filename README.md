@@ -436,6 +436,7 @@ tests/                   # Программные тесты
 | Материал | Назначение |
 |---|---|
 | [Презентация: slides.md](docs/final/presentation/slides.md) | Шесть слайдов и текст защиты |
+| [HTTP demo notebook](notebooks/fact_checker_http_demo.ipynb) | Короткое пошаговое демо: регистрация, сообщение, HITL approve и итоговый report |
 | [Автоматический evaluation](src/fact_checker/entrypoints/full_evaluation.py) | Три сервера, три повтора, полная оценка и отчёт одной командой |
 | [Evaluation notebook](notebooks/fact_checker_evaluation.ipynb) | Исторический baseline и интерактивный анализ |
 | [Evaluation summary](docs/final/evaluation/evaluation_baseline_summary.md) | Фактические результаты двух baseline |

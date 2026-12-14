@@ -36,8 +36,7 @@ class SessionService:
             if decision.decision == "comment" and not (decision.comment or "").strip():
                 raise Conflict("Comment is required")
             if decision.decision == "approve":
-                if (action.get("plan") or {}).get("clarification_question"):
-                    raise Conflict("Clarification required before approval")
+
                 self.store.create_job(session_id, decision.action_id, action["plan_hash"])
             try:
                 self.graph.resume(session_id, decision)

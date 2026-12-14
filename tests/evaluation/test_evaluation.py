@@ -45,7 +45,7 @@ def approved_record(case, verdict="SUPPORTED"):
     ]}]}
     pending = {"status": "needs_confirmation", "run_status": "awaiting_confirmation",
                "action": {"action_id": "a", "plan_hash": "h", "plan": plan}}
-    evidence = {"evidence_id": "e", "source": "get_company_info", "title": "T", "summary": "S",
+    evidence = {"evidence_id": "e", "source": "get_company_info", "title": "T",
                 "data": {"company_id": "lepestok", "topic": "leadership", "content": "Иванов"}}
     report = {"company_id": "lepestok", "claims": [{"claim_id": "c", "verdict": verdict,
                "evidence_ids": ["e"], "explanation": "Иванов"}], "evidence": [evidence]}

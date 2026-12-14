@@ -135,7 +135,7 @@ register хеширует пароль через PasswordPort и сохраня
 - create_session: создаёт запись с владельцем, ещё не запускает граф.
 - snapshot: проверяет владельца, читает состояние через GraphPort, добавляет session_id.
 - send_message: берёт блокировку сессии, проверяет отсутствие незавершённого запуска, вызывает graph.invoke и возвращает новый snapshot.
-- confirm: под блокировкой проверяет ожидающее действие и action_id, наличие комментария для comment и отсутствие clarification_question для approve. При approve создаёт durable verification_job, затем вызывает graph.resume. При исключении помечает job failed, при нормальном возврате — completed. Reject и comment не создают job.
+- confirm: под блокировкой проверяет ожидающее действие и action_id, наличие комментария для comment. Уточнения маршрутизируются через direct_response, а verification содержит готовый к подтверждению план. При approve создаёт durable verification_job, затем вызывает graph.resume. При исключении помечает job failed, при нормальном возврате — completed. Reject и comment не создают job.
 
 Статус job completed означает нормальное завершение вызова графа, а не истинность всех проверяемых утверждений.
 

@@ -113,7 +113,7 @@ text: 1–10000 символов. SessionService проверяет владел
 {"action_id":"<action_id из action>","decision":"approve","comment":null}
 ```
 
-decision: approve, reject, comment. action_id обязателен и должен совпадать с текущим ожидающим действием. comment при decision=comment обязателен, до 2000 символов. При approve план не должен содержать clarification_question.
+decision: approve, reject, comment. action_id обязателен и должен совпадать с текущим ожидающим действием. comment при decision=comment обязателен, до 2000 символов. Уточняющие вопросы возвращаются через direct_response без подтверждения плана.
 
 - approve: создаёт verification_job с уникальным action_id, возобновляет граф через Command(resume=...), запускает Worker и Finalizer. Возвращает answer/completed, report и view.
 - reject: завершает граф без Worker и job; answer/rejected, отчёт отсутствует.
@@ -123,7 +123,7 @@ decision: approve, reject, comment. action_id обязателен и долже
 
 ## 5. Итоговый отчёт
 
-report — предметный CompanyResult: company_id, claims, evidence. Claim содержит claim_id, verdict (SUPPORTED, REFUTED, INSUFFICIENT_EVIDENCE), explanation, evidence_ids, error_code. Evidence содержит evidence_id, source, title, summary, data. view — отдельное представление с title, sections, cards и ссылками через claim_id. Finalizer не должен изменять вердикты.
+report — предметный CompanyResult: company_id, claims, evidence. Claim содержит claim_id, verdict (SUPPORTED, REFUTED, INSUFFICIENT_EVIDENCE), explanation, evidence_ids, error_code. Evidence содержит evidence_id, source, title, data. view — отдельное представление с title, sections, cards и ссылками через claim_id. Finalizer не должен изменять вердикты.
 
 ### Реальный normal-прогон 6 декабря 2026
 

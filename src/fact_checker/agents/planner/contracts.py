@@ -29,7 +29,6 @@ class QueryPlan(BaseModel):
     """New HW2 plan: exactly one task for the company Lepestok."""
 
     tasks: list[CompanyTask] = Field(min_length=1, max_length=1)
-    clarification_question: str | None = None
 
     @model_validator(mode="after")
     def validate_scope(self) -> "QueryPlan":

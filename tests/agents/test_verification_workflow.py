@@ -103,7 +103,7 @@ class FakeWorker:
             evidence_id="ev_lepestok_1",
             source="get_company_info",
             title="Сведения о компании",
-            summary=self.tool_result,
+            data={"company_id": "lepestok", "topic": "leadership", "content": self.tool_result},
         )
         result = CompanyResult(
             company_id="lepestok",
@@ -171,6 +171,7 @@ def test_single_company_workflow_requires_approval_then_completes():
     assert pending["direct_response"] is None
     assert isinstance(pending["plan"], dict)
     approval = pending["__interrupt__"][0].value
+    assert set(approval["plan"]) == {"tasks"}
     assert len(approval["plan"]["tasks"]) == 1
     assert approval["plan"]["tasks"][0]["company_id"] == "lepestok"
 
@@ -182,6 +183,7 @@ def test_single_company_workflow_requires_approval_then_completes():
     assert result["run_status"] == "completed"
     assert worker.calls == 1
     assert result["final_report"]["company_id"] == "lepestok"
+    assert set(result["final_report"]["evidence"][0]) == {"evidence_id", "source", "title", "data"}
     assert result["report_view"]["sections"][0]["cards"][0]["claim_id"] == "claim_1"
     assert result["report_view"]["title"] == "Результаты проверки"
     assert model.finalizer_calls == 1

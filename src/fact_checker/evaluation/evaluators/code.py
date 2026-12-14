@@ -48,11 +48,10 @@ def _lifecycle(scenario, record):
                 request.get("decision") != step.decision or request.get("comment") != step.comment):
             return check("lifecycle", False, "Wrong confirmation request")
         try:
-            plan = QueryPlan.model_validate(action["plan"])
+            QueryPlan.model_validate(action["plan"])
         except ValidationError:
             return check("lifecycle", False, "Invalid pending plan")
-        if step.decision == "approve" and plan.clarification_question:
-            return check("lifecycle", False, "Approved unresolved clarification")
+
         if step.decision == "comment":
             if (not _pending(current) or current["action"]["action_id"] == action["action_id"]
                     or current["action"]["plan_hash"] == action["plan_hash"]):
